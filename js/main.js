@@ -6,10 +6,12 @@ import { DIFFICULTY } from './dance/timeline.js';
 import { state, save, levelFor } from './economy/store.js';
 import { playScreen } from './screens/play.js';
 import { resultScreen } from './screens/result.js';
+import { podiumScreen } from './screens/podium.js';
+import { createMatch, MAX_PLAYERS } from './economy/match.js';
 import { $, el, button, partyLogo, dancerImg } from './ui.js';
 
 const app = $('#app');
-const session = { song: null, difficulty: 'easy', mode: 'dance', length: 30, upperOnly: false, noCam: false, result: null };
+const session = { song: null, difficulty: 'easy', mode: 'dance', length: 30, upperOnly: false, noCam: false, result: null, names: ['', '', '', ''], count: 1, match: null };
 const CAMERA_SCREENS = ['calibrate', 'play'];
 let cleanup = null;
 
@@ -18,7 +20,11 @@ export function go(name) {
   if (!CAMERA_SCREENS.includes(name)) camera.stop();
   app.textContent = ''; app.className = `screen-${name}`;
   window.scrollTo(0, 0);
+  // choosing a song (or going home) ends the match in progress
+  if (name === 'home' || name === 'song') session.match = null;
+  if (name === 'calibrate' && !session.match) session.match = createMatch(session.names.slice(0, session.count));
   cleanup = SCREENS[name]({ app, session, go }) || null;
+  if (name !== 'play') app.append(el('p', { class: 'credit' }, 'เกมนี้ผลิตโดย คุณครูสิรินันทา สุนทรศิลป์'));
 }
 
 const header = (title, back) => el('header', { class: 'bar' }, [
@@ -114,6 +120,21 @@ const SCREENS = {
       }, 'chip', { 'aria-pressed': String(value === current) }));
       return row;
     };
+    const players = () => {
+      const fields = el('div', { class: 'names' });
+      const draw = () => fields.replaceChildren(...Array.from({ length: session.count }, (_, i) => {
+        const box = el('input', { type: 'text', maxlength: '14', placeholder: `ชื่อผู้เล่นคนที่ ${i + 1}`, 'aria-label': `ชื่อผู้เล่นคนที่ ${i + 1}`, autocomplete: 'off',
+          oninput: (e) => { session.names[i] = e.target.value; } });
+        box.value = session.names[i];
+        return box;
+      }));
+      draw();
+      return el('div', { class: 'panel players' }, [
+        el('h2', {}, '👥 ลงชื่อผู้เล่น (ผลัดกันเต้น)'),
+        chips(Array.from({ length: MAX_PLAYERS }, (_, i) => [i + 1, `${i + 1} คน`]), session.count, (v) => { session.count = v; draw(); }),
+        fields,
+      ]);
+    };
     const built = [['Sunny Steps', 112, 'mint', 'สบาย ๆ'], ['Neon Party', 124, 'star', 'กำลังสนุก'], ['Blue Groove', 118, 'q', 'เท่ โยกเพลิน'], ['Turbo Paws', 136, 'bass', 'เร็ว มันส์']];
     app.append(header('เลือกเพลง', 'home'), el('main', { class: 'songs' }, [
       el('h2', { class: 'ribbon' }, '★ เลือกเกม แล้วแตะเพลง ★'),
@@ -122,6 +143,7 @@ const SCREENS = {
           session.mode = id;
           for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
         } }, [el('b', {}, `${icon} ${name}`), el('span', {}, note)]))),
+      players(),
       el('div', { class: 'discs' }, built.map(([name, bpm, id, note]) => el('button', {
         type: 'button', class: 'disc', style: `--c:${CHARACTERS[id].color}`,
         onclick: () => { session.song = { type: 'beat', bpm, offset: 0, name, key: `beat:${name}` }; go('calibrate'); },
@@ -193,10 +215,12 @@ const SCREENS = {
         open.disabled = false;
       }
     }, 'pink big');
-    if (camera.isOn()) queueMicrotask(() => open.click());
+    // later turns: permission was already given, so open straight away
+    if (camera.isOn() || session.match.turn > 0) queueMicrotask(() => open.click());
+    const many = session.match.players.length > 1;
     app.append(header('เปิดกล้อง', 'song'), el('main', { class: 'calib' }, [
       stage,
-      el('section', {}, [status, open, next, noCam,
+      el('section', {}, [many ? el('h2', { class: 'ribbon' }, `🎤 ตาของ ${session.match.current.name} (${session.match.turn + 1}/${session.match.players.length})`) : null, status, open, next, noCam,
         el('ul', { class: 'note' }, [
           el('li', {}, 'วางเครื่องให้นิ่ง ถอยออกประมาณ 2–3 เมตร'),
           el('li', {}, '🔒 ภาพจากกล้องประมวลผลในเครื่องนี้ ไม่ถูกบันทึกหรือส่งออก'),
@@ -208,6 +232,7 @@ const SCREENS = {
 
   play: (ctx) => playScreen(ctx, header),
   result: (ctx) => resultScreen(ctx, header),
+  podium: (ctx) => podiumScreen(ctx, header),
 
   settings({ app }) {
     const s = state().settings;
