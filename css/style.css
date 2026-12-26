@@ -317,3 +317,16 @@ input[type=text]{font:400 1rem Mitr,system-ui,sans-serif;border-radius:14px;bord
 /* YouTube songs: yourself first, the video right underneath, both on one screen */
 .play.dance.hasyt .camwrap{width:min(100%,calc(42vh * var(--ar,1.333)))}
 @media (orientation:portrait) and (max-width:600px){.play.dance.hasyt .side .yt{order:1}}
+
+/* who is online */
+.whoin{position:fixed;left:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:60;display:flex;flex-direction:column;align-items:flex-start;gap:6px;pointer-events:none}
+.whoin[hidden]{display:none}
+.whoin>*{pointer-events:auto;margin:0}
+.whoin button{font:600 .85rem Mitr,system-ui;color:#fff;background:rgba(10,30,25,.9);border:2px solid #35f29a;border-radius:99px;padding:5px 12px;cursor:pointer;box-shadow:0 0 12px rgba(53,242,154,.5)}
+.whoin i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#35f29a;box-shadow:0 0 8px #35f29a;margin-right:6px}
+.whoin ul,.whoin .hello{list-style:none;padding:8px 12px;border-radius:14px;background:rgba(10,30,25,.95);border:2px solid #35f29a;color:#fff;font-size:.85rem;max-width:min(260px,70vw)}
+.whoin ul{max-height:40vh;overflow:auto}
+.whoin ul[hidden],.whoin .hello[hidden]{display:none}
+/* nothing may sit on top of a YouTube player, so during those rounds the button moves up */
+body:has(.play.hasyt) .whoin{bottom:auto;top:6px;left:96px;flex-direction:column-reverse}
+body:has(.play.hasyt) .whoin button{font-size:.72rem;padding:2px 8px}
