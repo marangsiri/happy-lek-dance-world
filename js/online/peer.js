@@ -21,15 +21,18 @@ function open(Peer, id) {
   return new Promise((resolve, reject) => {
     const peer = id ? new Peer(id) : new Peer();
     const limit = setTimeout(() => { peer.destroy(); reject(new Error('เชื่อมต่อไม่สำเร็จ ลองใหม่อีกครั้ง')); }, 15000);
-    peer.on('open', () => { clearTimeout(limit); resolve(peer); });
-    peer.on('error', (err) => { clearTimeout(limit); peer.destroy(); reject(err); });
+    let opened = false;
+    peer.on('open', () => { clearTimeout(limit); opened = true; resolve(peer); });
+    // Only a failure to connect at all is fatal. Later errors (screen locked, Wi-Fi to mobile) are
+    // blips on the introduction server: the device-to-device links keep working, so keep them.
+    peer.on('error', (err) => { if (opened) return; clearTimeout(limit); peer.destroy(); reject(err); });
+    peer.on('disconnected', () => { if (opened) setTimeout(() => { if (!peer.destroyed && peer.disconnected) peer.reconnect(); }, 1000); });
   });
 }
 
 function wrap(peer, code) {
   const links = new Map();
   let data = () => {}, closed = () => {};
-  const early = [];
   return {
     code,
     add(key, conn) {
@@ -41,7 +44,7 @@ function wrap(peer, code) {
     send(key, msg) {
       const c = links.get(key);
       if (!c) return;
-      if (c.open) c.send(msg); else { early.push(msg); c.once('open', () => c.send(msg)); }
+      if (c.open) c.send(msg); else c.once('open', () => c.send(msg));
     },
     onData(fn) { data = fn; }, onClose(fn) { closed = fn; },
     close() { peer.destroy(); },
@@ -56,7 +59,6 @@ export async function hostTransport() {
       const peer = await open(Peer, PREFIX + code);
       const t = wrap(peer, code);
       peer.on('connection', (conn) => t.add(conn.peer, conn));
-      peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); }); // keep the code joinable
       return t;
     } catch (err) { if (err.type !== 'unavailable-id') throw new Error('สร้างห้องไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่'); }
   }
@@ -72,8 +74,9 @@ export async function joinTransport(code) {
   await new Promise((resolve, reject) => {
     const fail = (m) => { clearTimeout(limit); peer.destroy(); reject(new Error(m)); };
     const limit = setTimeout(() => fail('เข้าห้องไม่สำเร็จ ลองใหม่ หรือให้ทุกเครื่องใช้ Wi-Fi เดียวกัน'), 20000);
-    conn.once('open', () => { clearTimeout(limit); resolve(); });
-    peer.on('error', (err) => fail(err.type === 'peer-unavailable' ? 'ไม่พบห้องรหัสนี้ ตรวจรหัสอีกครั้ง' : 'เข้าห้องไม่สำเร็จ ตรวจอินเทอร์เน็ต'));
+    const broke = (err) => fail(err.type === 'peer-unavailable' ? 'ไม่พบห้องรหัสนี้ ตรวจรหัสอีกครั้ง' : 'เข้าห้องไม่สำเร็จ ตรวจอินเทอร์เน็ต');
+    conn.once('open', () => { clearTimeout(limit); peer.off('error', broke); resolve(); });
+    peer.on('error', broke);
   });
   return t;
 }

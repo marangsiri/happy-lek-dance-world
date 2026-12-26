@@ -4,9 +4,9 @@
 import { DIFFICULTY } from '../dance/timeline.js';
 
 export const MAX_DEVICES = 4;
-export const SONGS = [['Sunny Steps', 112], ['Neon Party', 124], ['Blue Groove', 118], ['Turbo Paws', 136]];
+export const SONGS = [['Sunny Steps', 112], ['Neon Party', 124], ['Blue Groove', 118], ['Turbo Paws', 136], ['Fiesta Latina', 126], ['Mambo Paws', 134]];
 const HOST = 'host';
-const SILENT = 15000; // a device that says nothing for this long has left
+const SILENT = 60000; // phones stop running in the background: give a friend a minute to come back
 
 // Everything arriving from the network is untrusted: rebuild it field by field.
 const num = (v, max) => (Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : 0);
@@ -55,16 +55,19 @@ export function createRoom({ transport, isHost, name, now = () => Date.now(), ti
   }
   function apply(id, msg) {
     const s = room.state, p = s.players.find((x) => x.id === id);
-    if (msg.t === 'join') {
+    if (msg.t === 'join' || (msg.t === 'ping' && !p)) { // a ping from someone dropped in the lobby is a rejoin
       if (p) return;
       if (s.phase !== 'lobby') return transport.send(id, { t: 'no', why: 'ห้องนี้กำลังแข่งอยู่ รอรอบหน้านะ' });
       if (s.players.length >= MAX_DEVICES) return transport.send(id, { t: 'no', why: 'ห้องเต็มแล้ว (4 เครื่อง)' });
       s.players.push(fresh(id, unique(cleanName(msg.name))));
-    } else if (!p || p.gone) return;
+    } else if (!p) return;
+    else if (p.gone && msg.t !== 'bye') { p.gone = false; if (s.phase === 'done' && !p.summary) p.summary = cleanSummary(); if (msg.t === 'ping') return publish(); }
+    if (msg.t === 'join') { /* just added above */ }
     else if (msg.t === 'ping') return transport.send(id, { t: 'state', you: id, state: s });
     else if (msg.t === 'ready' && s.phase === 'ready') p.ready = true;
     else if (msg.t === 'points' && s.phase === 'playing') p.points = num(msg.points, 1e6);
     else if (msg.t === 'final' && s.phase === 'playing' && !p.summary) { p.summary = cleanSummary(msg.summary); p.points = p.summary.points; }
+    else if (msg.t === 'skip' && (s.phase === 'ready' || s.phase === 'playing') && !p.summary) { p.ready = true; p.summary = cleanSummary(); }
     else if (msg.t === 'bye') return drop(id);
     else return;
     settle(); publish();
@@ -97,13 +100,14 @@ export function createRoom({ transport, isHost, name, now = () => Date.now(), ti
     lastBeat = now();
     if (slept) { hostSeen = now(); for (const id of seen.keys()) seen.set(id, now()); }
     if (isHost) { for (const [id, at] of seen) if (now() - at > SILENT) drop(id); return; }
-    transport.send(HOST, { t: 'ping' });
+    transport.send(HOST, { t: 'ping', name: cleanName(name) });
     if (!room.error && now() - hostSeen > SILENT) { room.error = 'ติดต่อเจ้าของห้องไม่ได้'; emit(); }
   };
 
   // ----- actions -----
   const say = (msg) => { if (room.left) return; if (isHost) apply(HOST, msg); else transport.send(HOST, msg); };
   room.ready = () => say({ t: 'ready' });
+  room.skip = () => say({ t: 'skip' }); // no camera this round: watch, so nobody has to wait
   room.points = (points) => say({ t: 'points', points });
   room.final = (summary) => say({ t: 'final', summary: cleanSummary(summary) });
   room.start = (setup) => {
