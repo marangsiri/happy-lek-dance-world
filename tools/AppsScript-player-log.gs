@@ -2,6 +2,9 @@
 // รายชื่ออยู่ในชีตของเจ้าของเท่านั้น ลิงก์สาธารณะตอบกลับแค่ "จำนวน"
 var SHEET = 'ผู้เล่น';
 var TZ = 'Asia/Bangkok';
+// รหัสของหน้าครู (ใส่ค่าจริงในตัวแก้ Apps Script เท่านั้น ห้ามใส่ในสำเนาที่ขึ้น GitHub) ว่าง = ปิดหน้าครู
+var TEACHER_KEY = '';
+var ALIVE = 100; // วินาที: ไม่ส่งสัญญาณนานกว่านี้ = ออฟไลน์แล้ว
 
 function sheet_() {
   var book = SpreadsheetApp.getActiveSpreadsheet();
@@ -18,11 +21,29 @@ function sheet_() {
 // ตัดให้สั้น และไม่ให้ขึ้นต้นเป็นสูตร
 function clean_(v) { return String(v || '').slice(0, 60).replace(/^[=+\-@]+/, ''); }
 
+// คนที่เปิดเกมอยู่ตอนนี้ เก็บชั่วคราวใน Cache ไม่ลงชีต
+function online_() {
+  var all = JSON.parse(CacheService.getScriptCache().get('online') || '{}'), now = Date.now(), live = {};
+  Object.keys(all).forEach(function (k) { if (now - all[k].at < ALIVE * 1000) live[k] = all[k]; });
+  return live;
+}
+
+function ping_(d) {
+  var live = online_(), id = clean_(d.device);
+  if (!id) return;
+  if (d.gone) delete live[id];
+  else if (live[id] || Object.keys(live).length < 200) {
+    live[id] = { name: clean_(d.name) || 'ยังไม่ลงชื่อ', doing: clean_(d.doing), since: live[id] ? live[id].since : Date.now(), at: Date.now() };
+  }
+  CacheService.getScriptCache().put('online', JSON.stringify(live), ALIVE * 2);
+}
+
 function doPost(e) {
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     var d = JSON.parse(e.postData.contents);
+    if (d.kind === 'ping') { ping_(d); return json_({ ok: true }); }
     var now = new Date();
     var s = sheet_();
     var row = [Utilities.formatDate(now, TZ, 'yyyy-MM-dd'), Utilities.formatDate(now, TZ, 'HH:mm:ss'),
@@ -32,10 +53,57 @@ function doPost(e) {
   } finally { lock.releaseLock(); }
 }
 
-function doGet() {
-  var rows = sheet_().getDataRange().getDisplayValues().slice(1);
-  var today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
-  return json_({ ok: true, today: count_(rows.filter(function (r) { return r[0] === today; })), all: count_(rows) });
+function rows_() { return sheet_().getDataRange().getDisplayValues().slice(1); }
+function today_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
+function onDay_(rows, day) { return rows.filter(function (r) { return r[0] === day; }); }
+
+function doGet(e) {
+  if (e && e.parameter && e.parameter.page === 'teacher') return teacherPage_(String(e.parameter.key || ''));
+  var rows = rows_();
+  // ลิงก์สาธารณะ: จำนวนเท่านั้น ไม่มีชื่อ
+  return json_({ ok: true, today: count_(onDay_(rows, today_())), all: count_(rows), online: Object.keys(online_()).length });
+}
+
+// ข้อมูลของหน้าครู เรียกจากหน้าเว็บผ่าน google.script.run และต้องมีรหัส
+function teacherData(key, day) {
+  if (!TEACHER_KEY || key !== TEACHER_KEY) return { ok: false };
+  day = /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : today_();
+  var rows = rows_(), byDay = {}, live = online_(), list = onDay_(rows, day);
+  rows.forEach(function (r) { (byDay[r[0]] = byDay[r[0]] || []).push(r); });
+  return {
+    ok: true, day: day, total: count_(rows), count: count_(list),
+    days: Object.keys(byDay).sort().reverse().slice(0, 90).map(function (d) { var c = count_(byDay[d]); return [d, c.people, c.plays]; }),
+    rows: list.slice(-500).reverse().map(function (r) { return [r[1], r[2], r[3], r[4]]; }),
+    online: Object.keys(live).map(function (k) { var p = live[k]; return [p.name, p.doing, Math.round((Date.now() - p.since) / 60000)]; })
+  };
+}
+
+function teacherPage_(key) {
+  if (!TEACHER_KEY || key !== TEACHER_KEY) return HtmlService.createHtmlOutput('<p>ลิงก์ไม่ถูกต้อง</p>');
+  var html = '<!doctype html><meta charset="utf-8"><style>'
+    + 'body{font-family:system-ui,sans-serif;margin:0;padding:14px;background:#f6f4ef;color:#222;max-width:760px;margin:auto}'
+    + 'h1{font-size:1.3rem}h2{font-size:1.05rem;margin:22px 0 8px}.cards{display:flex;gap:10px;flex-wrap:wrap}'
+    + '.card{background:#fff;border:1px solid #ddd;border-radius:12px;padding:10px 16px;min-width:120px}.card b{display:block;font-size:1.8rem}'
+    + 'table{width:100%;border-collapse:collapse;background:#fff}td,th{border:1px solid #ddd;padding:6px 8px;text-align:left;font-size:.92rem}'
+    + 'input,button{font-size:1rem;padding:6px 10px}tr.pick{cursor:pointer}tr.pick:hover{background:#eef6ff}</style>'
+    + '<h1>DANCE PARTY · หน้าของครู</h1>'
+    + '<div class="cards"><div class="card">🟢 ออนไลน์ตอนนี้<b id="on">…</b></div><div class="card">คนในวันที่เลือก<b id="ppl">…</b></div>'
+    + '<div class="card">จำนวนรอบ<b id="plays">…</b></div><div class="card">คนทั้งหมด<b id="all">…</b></div></div>'
+    + '<h2>🟢 ใครกำลังออนไลน์</h2><table id="live"></table>'
+    + '<h2>📅 เลือกวันที่ <input type="date" id="day"> <button id="now">วันนี้</button></h2><table id="list"></table>'
+    + '<h2>ย้อนหลังแต่ละวัน (แตะเพื่อดูรายชื่อ)</h2><table id="days"></table><p id="msg"></p>'
+    + '<script>var KEY=' + JSON.stringify(key).replace(/</g, '') + ',day="";'
+    + 'function $(i){return document.getElementById(i)}'
+    + 'function table(id,head,rows,click){var t=$(id);t.textContent="";[head].concat(rows.length?rows:[["ยังไม่มี"]]).forEach(function(r,i){'
+    + 'var tr=t.insertRow();r.forEach(function(v){var c=document.createElement(i?"td":"th");c.textContent=v;tr.appendChild(c)});'
+    + 'if(i&&click&&rows.length){tr.className="pick";tr.onclick=function(){click(r)}}})}'
+    + 'function load(){google.script.run.withSuccessHandler(show).withFailureHandler(function(){$("msg").textContent="โหลดไม่สำเร็จ จะลองใหม่"}).teacherData(KEY,day)}'
+    + 'function show(d){if(!d.ok)return;$("msg").textContent="อัปเดตเองทุก 30 วินาที";$("on").textContent=d.online.length;$("ppl").textContent=d.count.people;'
+    + '$("plays").textContent=d.count.plays;$("all").textContent=d.total.people;if(document.activeElement!==$("day"))$("day").value=d.day;'
+    + 'table("live",["ชื่อ","กำลังทำอะไร","เข้ามา (นาที)"],d.online);table("list",["เวลา","ชื่อ","เกม","เพลง"],d.rows);'
+    + 'table("days",["วันที่","จำนวนคน","จำนวนรอบ"],d.days,function(r){day=r[0];load();scrollTo(0,0)})}'
+    + '$("day").onchange=function(){day=this.value;load()};$("now").onclick=function(){day="";load()};load();setInterval(load,30000);</scr' + 'ipt>';
+  return HtmlService.createHtmlOutput(html).setTitle('DANCE PARTY หน้าครู').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 // คน = นับจากเครื่อง + ชื่อ ไม่ซ้ำ
