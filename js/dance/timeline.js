@@ -17,6 +17,14 @@ function shuffle(list, rand) {
   return list;
 }
 
+// every other move travels or jumps, so the dance keeps going round the floor
+const lively = (m) => m.use.includes('jump') || m.use.includes('moveX');
+function mixed(list, rand) {
+  const a = shuffle(list.filter(lively), rand), b = shuffle(list.filter((m) => !lively(m)), rand), out = [];
+  while (a.length || b.length) { if (a.length) out.push(a.pop()); if (b.length) out.push(b.pop()); }
+  return out.reverse(); // moves are taken from the end
+}
+
 export const DIFFICULTY = {
   easy:   { th: 'ง่าย',   levels: [1],       beats: 2, minGap: 0.85 },
   normal: { th: 'ปานกลาง', levels: [1, 2],   beats: 2, minGap: 0.85 },
@@ -50,7 +58,7 @@ export function buildTimeline(cfg) {
   let t = first, last = null, bag = [];
   while (t < end - 0.01) {
     // every move comes out once before any repeats
-    if (!bag.length) bag = shuffle(pool.filter((m) => m !== last), rand);
+    if (!bag.length) bag = mixed(pool.filter((m) => m !== last), rand);
     let move = bag.pop();
     let step_ = move.quick ? fast : gap;
     if (t + step_ * (move.keys.length - 1) > end - 0.6) {

@@ -75,7 +75,7 @@ export function scoreKey(frames, key, prevKey = null) {
   const coverage = win.length ? seen.length / win.length : 0;
   const base = { moveIndex: key.index, coverage, accuracy: 0, timing: 0, completion: 0, score: 0, skipped: false, lost: false };
 
-  if (win.length < 3 || coverage < 0.4) {
+  if (win.length < 2 || coverage < 0.4) { // slow computers only see a few frames a second
     // excuse a short tracking dropout; leaving the frame counts as a miss
     let lastSeen = -Infinity;
     for (const f of frames) if (f.t < key.time - EARLY && visibleFor(f, key.use)) lastSeen = f.t;

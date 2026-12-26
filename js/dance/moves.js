@@ -2,7 +2,7 @@
 // Limb angle = degrees in the frontal plane: 0 = hanging down, 90 = out to that side,
 // 180 = straight up, negative = across the body. Only the coach renderer mirrors (mirrorPose).
 
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 
 export const NEUTRAL = Object.freeze({
   uaL: 10, faL: 10, uaR: 10, faR: 10,   // upper arm / forearm
@@ -18,6 +18,11 @@ const LEG = ['thL', 'shL', 'thR', 'shR'];
 
 const clapOpen = P({ uaL: 70, faL: 80, uaR: 70, faR: 80, hands: 3.4 });
 const clapShut = P({ uaL: 25, faL: -75, uaR: 25, faR: -75, hands: 0.2, fwd: 55 });
+
+// The same move to the player's left and right: d is +1 for left, -1 for right.
+function sides(make) {
+  return [['L', 1, 'ซ้าย'], ['R', -1, 'ขวา']].flatMap(([s, d, th]) => make(s, d, th).map((m) => ({ ...m, side: s })));
+}
 
 // level: 1 easy, 2 normal, 3 hard. keys: poses hit on successive beats.
 export const MOVES = [
@@ -99,6 +104,42 @@ export const MOVES = [
     keys: [1, 0, 1, 0].map((l) => P(l ? { thL: 48, shL: -5, uaL: 40, faL: 40, uaR: 100, faR: 170 } : { thR: 48, shR: -5, uaR: 40, faR: 40, uaL: 100, faL: 170 })) },
   { id: 'hip', level: 3, th: 'ดิสโก้ส่ายตัว', en: 'Disco Sway', icon: '💃', side: 'LR', use: ARM,
     keys: [P({ uaL: 140, faL: 160, uaR: 35, faR: -60, sway: 1 }), P({ uaR: 140, faR: 160, uaL: 35, faL: -60, sway: -1 })] },
+
+  // travelling across the floor
+  ...sides((s, d, th) => [
+    { id: `walk3${s}`, level: 1, th: `เดินสามก้าวไป${th}`, en: 'Three Steps', icon: '👣', legs: true, use: ['moveX'],
+      keys: [0.3, 0.5, 0.7].map((x, i) => P({ moveX: d * x, uaL: i % 2 ? 110 : 60, faL: i % 2 ? 150 : 100, uaR: i % 2 ? 60 : 110, faR: i % 2 ? 100 : 150 })) },
+    { id: `slide${s}`, level: 1, th: `สไลด์ไป${th}`, en: 'Big Slide', icon: '🛝', legs: true, use: ['moveX', 'uaL', 'uaR'], main: ['moveX'],
+      keys: [P({ moveX: d * 0.65, uaL: 90, faL: 90, uaR: 90, faR: 90 })] },
+    { id: `walkClap${s}`, level: 1, th: `เดิน${th} ตบมือเหนือหัว`, en: 'Walk & Clap', icon: '👏', legs: true, use: ['moveX', 'uaL', 'uaR', 'hands'], main: ['moveX'],
+      keys: [P({ moveX: d * 0.6, uaL: 155, faL: 200, uaR: 155, faR: 200, hands: 0.3 })] },
+    { id: `hop${s}`, level: 1, th: `กระโดดย้ายไป${th}`, en: 'Side Hop', icon: '🐰', legs: true, use: ['jump', 'moveX'],
+      keys: [P({ moveX: d * 0.6, jump: 0.2, uaL: 60, faL: 120, uaR: 60, faR: 120 })] },
+    { id: `lunge${s}`, level: 2, th: `ย่อก้าวไป${th}`, en: 'Low Step', icon: '🏂', legs: true, use: ['moveX', 'crouch'], main: ['crouch'],
+      keys: [P({ moveX: d * 0.55, crouch: 0.22, thL: 30, shL: -4, thR: 30, shR: -4, uaL: 80, faL: 40, uaR: 80, faR: 40 })] },
+  ]),
+  { id: 'crossFloor', level: 1, th: 'ข้ามฟลอร์ซ้าย–ขวา', en: 'Cross the Floor', icon: '↔️', side: 'LR', legs: true, use: ['moveX'],
+    keys: [0.4, 0.7, -0.4, -0.7].map((x) => P({ moveX: x, uaL: 120, faL: 160, uaR: 120, faR: 160 })) },
+  // more jumps
+  { id: 'jumpTwice', level: 1, th: 'กระโดดสองที', en: 'Double Jump', icon: '🦘', side: 'LR', legs: true, use: ['jump'],
+    keys: [P({ jump: 0.2, uaL: 50, faL: 50, uaR: 50, faR: 50 }), P({ jump: 0.22, uaL: 150, faL: 165, uaR: 150, faR: 165 })] },
+  { id: 'jumpClap', level: 1, th: 'กระโดดตบมือ', en: 'Jump & Clap', icon: '🎉', side: 'LR', legs: true, use: ['jump', 'uaL', 'uaR', 'hands'], main: ['jump'],
+    keys: [P({ jump: 0.22, uaL: 155, faL: 200, uaR: 155, faR: 200, hands: 0.3 })] },
+  { id: 'jumpWings', level: 1, th: 'กระโดดกางแขน', en: 'Flying Jump', icon: '🦅', side: 'LR', legs: true, use: ['jump', 'uaL', 'uaR', 'faL', 'faR'], main: ['jump'],
+    keys: [P({ jump: 0.22, uaL: 90, faL: 90, uaR: 90, faR: 90 })] },
+  { id: 'jumpParty', level: 2, th: 'กระโดดชูแขนสลับ', en: 'Party Jumps', icon: '🥳', side: 'LR', legs: true, use: ['jump', 'uaL', 'uaR'], main: ['jump'],
+    keys: [1, 0, 1].map((l) => P(l ? { jump: 0.2, uaL: 165, faL: 175, uaR: 40, faR: 40 } : { jump: 0.2, uaR: 165, faR: 175, uaL: 40, faL: 40 })) },
+  { id: 'hopTravel', level: 2, th: 'กระโดดซ้ายที ขวาที', en: 'Bunny Hops', icon: '🐇', side: 'LR', legs: true, use: ['jump', 'moveX'],
+    keys: [1, -1].map((d) => P({ jump: 0.2, moveX: d * 0.55, uaL: 90, faL: 180, uaR: 90, faR: 180 })) },
+  // more arms
+  { id: 'lShapeL', level: 1, th: 'ซ้ายชี้ฟ้า ขวาชี้ข้าง', en: 'Big L', icon: '📐', side: 'LR', use: ARM,
+    keys: [P({ uaL: 172, faL: 178, uaR: 90, faR: 90 })] },
+  { id: 'lShapeR', level: 1, th: 'ขวาชี้ฟ้า ซ้ายชี้ข้าง', en: 'Big L', icon: '📐', side: 'LR', use: ARM,
+    keys: [P({ uaR: 172, faR: 178, uaL: 90, faL: 90 })] },
+  { id: 'crown', level: 1, th: 'ทำหลังคาเหนือหัว', en: 'Roof Top', icon: '🏠', side: 'LR', use: ARM,
+    keys: [P({ uaL: 125, faL: 210, uaR: 125, faR: 210 })] },
+  { id: 'pump', level: 1, th: 'ดันแขนขึ้นลง', en: 'Raise the Roof', icon: '🙌', side: 'LR', use: ARM, quick: true,
+    keys: [1, 0, 1, 0].map((up) => P(up ? { uaL: 155, faL: 170, uaR: 155, faR: 170 } : { uaL: 75, faL: 165, uaR: 75, faR: 165 })) },
 ];
 
 export const MOVE_BY_ID = Object.fromEntries(MOVES.map((m) => [m.id, m]));
