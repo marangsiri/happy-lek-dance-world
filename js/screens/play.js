@@ -10,6 +10,7 @@ import { buildTargets, createTouchGame, summarizeTouch } from '../dance/targets.
 import { createTouchLayer } from './touch-layer.js';
 import { NEUTRAL, mirrorPose, lerpPose } from '../dance/moves.js';
 import { state, save, rememberSong, claimReward } from '../economy/store.js';
+import * as playlog from '../playlog.js';
 
 const MILESTONES = { 5: 'NICE MOVES!', 10: 'ON FIRE!', 20: 'DANCE MASTER!', 30: 'UNSTOPPABLE!', 50: 'LEGENDARY!', 100: 'DANCE GOD!' };
 const BADGE = { 'PERFECT!': 'perfect', 'AMAZING!': 'amazing', 'EXCELLENT!': 'excellent', 'GREAT!': 'great', 'GOOD!': 'good' };
@@ -25,7 +26,7 @@ export function playScreen({ app, session, go }, header) {
   let dead = false, music = null, timeline = null, config = null, raf = 0, running = false, nextKey = 0, combo = 0, lastLm = 0;
   const frames = [], events = [];
   let offRoom = null;
-  let game = null, layer = null, lastSeenLm = null;
+  let game = null, layer = null, lastSeenLm = null, logged = false;
   const extractor = createExtractor();
 
   const coach = el('div', { class: 'coach' });
@@ -181,6 +182,12 @@ export function playScreen({ app, session, go }, header) {
     extractor.reset(); // learn the standing position during the countdown
     frames.length = 0; events.length = 0; nextKey = 0; combo = 0; running = true;
     start.hidden = true; pauseBtn.hidden = false; finishBtn.hidden = false; panel.hidden = true;
+    if (!logged) { // once per round, also when the song is restarted
+      logged = true;
+      playlog.played(room ? session.nick : session.match?.current.name || session.names[0],
+        `${room ? 'ออนไลน์ · ' : ''}${noCam ? 'เต้นไม่ใช้กล้อง' : touch ? 'AR ต่อยบล็อก' : 'เต้นตามโค้ช'}`,
+        song.name || title || song.videoId);
+    }
     againBtn.hidden = !yt; stuckSince = 0;
     score.textContent = '0'; comboEl.textContent = '0'; stars.textContent = '☆☆☆☆☆';
     lastLm = performance.now();
