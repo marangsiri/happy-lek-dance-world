@@ -51,6 +51,7 @@ export function createBeat(bpm) {
     }
   }
   return {
+    unlock() { ctx.resume().catch(() => {}); }, // call from a tap; the song starts later
     async play() {
       const mine = ++turn;
       await ctx.resume();
