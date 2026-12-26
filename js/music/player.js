@@ -17,7 +17,10 @@ export function parseVideoId(text) {
 }
 
 // Original built-in beats, synthesised with WebAudio (no recordings, no licence issue).
-export function createBeat(bpm) {
+export const LATIN = ['Fiesta Latina', 'Mambo Paws'];
+
+export function createBeat(bpm, name) {
+  const latin = LATIN.includes(name);
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
   const out = ctx.createGain(); out.gain.value = 0.5; out.connect(ctx.destination);
   const beat = 60 / bpm;
@@ -39,9 +42,25 @@ export function createBeat(bpm) {
   };
   const bass = [65.4, 65.4, 87.3, 98]; const lead = [523, 659, 784, 659, 587, 698, 880, 698];
   let t0 = 0, next = 0, timer = null, isPlaying = false, turn = 0;
+  // one eighth note of the Latin groove; two bars make the clave pattern
+  const CHORDS = [[220, 262, 330], [294, 349, 440], [330, 415, 494], [330, 415, 494]]; // Am Dm E E
+  function salsa(t, n) {
+    const s = n % 16, e = n % 8, chord = CHORDS[Math.floor(n / 8) % 4], root = chord[0] / 4;
+    if (e % 2 === 0) { tone(t, 'sine', 130, 48, 0.13, 0.8); tone(t, 'square', 560, 545, 0.07, 0.07); tone(t, 'square', 845, 830, 0.07, 0.05); } // drum + cowbell
+    if ([0, 3, 6, 10, 12].includes(s)) tone(t, 'sine', 2400, 2300, 0.05, 0.4);            // clave
+    if (e === 3 || e === 7) { tone(t, 'sine', 260, 205, 0.17, 0.55); tone(t + beat / 4, 'sine', 330, 270, 0.09, 0.3); } // congas
+    hiss(t, 8000, 0.04, e % 2 ? 0.28 : 0.14);                                             // maracas
+    if (e === 3 || e === 6) tone(t, 'triangle', e === 3 ? root : root * 1.5, e === 3 ? root : root * 1.5, beat * 0.8, 0.55); // bass
+    if ([0, 2, 3, 5, 7, 9, 10, 12, 14].includes(s)) {                                     // piano
+      const f = chord[[0, 2, 1, 2, 0][s % 5]];
+      tone(t, 'triangle', f * 2, f * 2, beat * 0.35, 0.16); tone(t, 'triangle', f, f, beat * 0.35, 0.12);
+    }
+    if (n % 64 >= 32 && [0, 3, 6].includes(s)) for (const f of chord) tone(t, 'sawtooth', f * 2, f * 2, beat * 0.45, 0.035); // horns
+  }
   function schedule() {
     while (t0 + next * beat / 2 < ctx.currentTime + 0.3) {
       const t = t0 + next * beat / 2, on = next % 2 === 0, b = Math.floor(next / 2);
+      if (latin) { salsa(t, next); next++; continue; }
       if (on) { tone(t, 'sine', 140, 45, 0.16, 1); if (b % 2) hiss(t, 1500, 0.14, 0.5); }
       else hiss(t, 7000, 0.05, 0.35);
       const root = bass[Math.floor(b / 4) % 4];
