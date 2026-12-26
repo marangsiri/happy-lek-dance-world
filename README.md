@@ -1,4 +1,4 @@
-# Happy & Lek Dance World
+# DANCE PARTY (Happy & Lek Dance World)
 
 เกมเต้นหน้ากล้อง ให้คะแนนจากท่าที่ตรวจจับได้จริง (MediaPipe Pose) ทำงานในเบราว์เซอร์ ไม่มี server
 
