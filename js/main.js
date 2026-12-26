@@ -162,7 +162,7 @@ const SCREENS = {
     app.append(header('เลือกเพลง', 'home'), el('main', { class: 'songs' }, [
       button('🌐 เล่นออนไลน์คนละเครื่อง (สร้างห้อง / เข้าห้อง)', () => go('room'), 'blue big'),
       el('h2', { class: 'ribbon' }, '★ เลือกเกม แล้วแตะเพลง ★'),
-      el('div', { class: 'modes' }, [['dance', '💃', 'เต้นตามโค้ช', 'ทำท่าตามหุ่นเส้นเรืองแสง'], ['touch', '🥊', 'AR ต่อยบล็อก', 'บล็อกพุ่งเข้าหา ต่อย ก้าว กระโดด ย่อ ตามจังหวะ']].map(([id, icon, name, note]) =>
+      el('div', { class: 'modes' }, [['dance', '💃', 'เต้นตามโค้ช', 'ทำท่าตามหุ่นเส้นเรืองแสง'], ['touch', '🥊', 'AR ต่อยบล็อก', 'บล็อกพุ่งเข้าหา ต่อย เตะ ตบมือ ก้าว กระโดด ย่อ ตามจังหวะ']].map(([id, icon, name, note]) =>
         el('button', { type: 'button', class: 'mode', 'data-mode': id, 'aria-pressed': String(session.mode === id), onclick: (e) => {
           session.mode = id;
           for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
@@ -243,8 +243,8 @@ const SCREENS = {
           const half = goodSince && now - goodSince > 1500;
           if (session.mode === 'touch') {
             status.textContent = passed ? '✅ เห็นเต็มตัวแล้ว กดเริ่มได้เลย'
-              : half ? '🟡 เห็นถึงสะโพกแล้ว เล่นได้ (ถอยจนเห็นเท้าจะสนุกกว่า)'
-              : lm ? '↔ ถอยออกอีกนิดให้เห็นสะโพก' : '🔍 ยังไม่เห็นตัว ยืนหน้ากล้องในที่สว่าง';
+              : half ? '🟡 เห็นครึ่งตัว เล่นได้เลย (ถอยจนเห็นเท้าจะได้เตะด้วย)'
+              : lm ? '↔ ขยับให้เห็นไหล่สองข้าง' : '🔍 ยังไม่เห็นตัว ยืนหน้ากล้องในที่สว่าง';
             return;
           }
           status.textContent = passed ? '✅ เห็นเต็มตัวแล้ว กดเริ่มเต้นได้เลย'
