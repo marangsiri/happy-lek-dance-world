@@ -1,6 +1,7 @@
 import { CHARACTERS } from './characters.js';
 import * as camera from './pose/camera.js';
 import { bodyCheck } from './pose/features.js';
+import { PICKS, pickSong } from './music/picks.js';
 import { parseVideoId, createBeat } from './music/player.js';
 import { DIFFICULTY } from './dance/timeline.js';
 import { state, save, levelFor } from './economy/store.js';
@@ -168,13 +169,21 @@ const SCREENS = {
         } }, [el('b', {}, `${icon} ${name}`), el('span', {}, note)]))),
       players(),
       options,
+      el('h2', { class: 'ribbon' }, '🔥 เพลงลาตินฮิต จาก YouTube'),
+      el('div', { class: 'picks' }, PICKS.map((p) => el('button', { type: 'button', class: 'pick', onclick: () => {
+        hush();
+        session.song = pickSong(p, state().songs.find((s) => s.videoId === p.id)?.offset || 0);
+        go('calibrate');
+      } }, [el('img', { src: `https://i.ytimg.com/vi/${p.id}/mqdefault.jpg`, alt: '', loading: 'lazy' }), el('b', {}, p.name), el('span', {}, p.artist), el('em', {}, '▶ เต้น')]))),
+      el('p', { class: 'note' }, 'เล่นผ่านเครื่องเล่นของ YouTube ต้องต่อเน็ต · อาจมีโฆษณาคั่น (กดข้าม แล้วกด “เริ่มเพลงใหม่”) · บางเพลงเจ้าของอาจปิดการฝังภายหลัง'),
+      el('h2', { class: 'ribbon' }, '🎵 เพลงในตัวเกม'),
       el('div', { class: 'discs' }, built.map(([name, bpm, id, note, color]) => el('div', { class: 'song' }, [el('button', {
         type: 'button', class: 'disc', style: `--c:${color || CHARACTERS[id].color}`,
         onclick: () => { session.song = { type: 'beat', bpm, offset: 0, name, key: `beat:${name}` }; go('calibrate'); },
       }, [dancerImg(id), el('b', {}, name), el('span', {}, note), el('em', {}, '▶ เต้น')]),
       button('🔊 ฟังตัวอย่าง', (e) => listen(e, name, bpm), 'blue listen')]))),
       el('details', { class: 'panel' }, [
-        el('summary', {}, '🎬 ใช้เพลงจาก YouTube'),
+        el('summary', {}, '🎬 ใช้เพลงอื่นจาก YouTube (วางลิงก์เอง)'),
         words,
         button('🔍 ค้นหาใน YouTube (เปิดแท็บใหม่)', search, 'blue'),
         el('p', { class: 'note' }, 'เลือกเพลง กดแชร์ → คัดลอกลิงก์ แล้วกลับมาวางช่องด้านล่าง'),
@@ -204,12 +213,15 @@ const SCREENS = {
     const status = el('p', { class: 'status', role: 'status' }, 'กดปุ่มเปิดกล้อง แล้วกด “อนุญาต”');
     const waiting = el('p', { class: 'status' });
     const next = button(room ? '✅ พร้อมแล้ว' : '▶ เริ่มเต้นเลย', () => {
-      session.upperOnly = !passed;
+      session.upperOnly = room ? room.state.setup.upper : !passed; // online: everyone dances the same moves
       if (!room) { go('play'); return; }
       // this tap is what lets the phone play sound when everyone is ready
-      session.music?.destroy(); session.music = createBeat(session.song.bpm, session.song.name); session.music.unlock(); sfx.unlock();
+      session.music?.destroy(); session.music = null;
+      if (session.song.type === 'beat') { session.music = createBeat(session.song.bpm, session.song.name); session.music.unlock(); }
+      sfx.unlock();
       next.disabled = true; room.ready();
-      if (room.state.phase === 'playing') go('play'); // the others have started: jump in now
+      // the others have started: jump in now (unless being the last one ready already moved us)
+      if (!dead && room.state.phase === 'playing') go('play');
     }, 'gold big', { hidden: '' });
     const skip = button('🚫 กล้องใช้ไม่ได้ ข้ามรอบนี้', () => { session.skippedRound = room.state.round; camera.stop(); room.skip(); go('room'); }, 'ghost', room ? {} : { hidden: '' });
     const noCam = button('🕺 เต้นตามโค้ช (ไม่ใช้กล้อง ไม่มีคะแนน)', () => { session.noCam = true; camera.stop(); go('play'); }, 'blue', session.mode === 'touch' || session.online ? { hidden: '' } : {});
