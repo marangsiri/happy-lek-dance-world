@@ -139,7 +139,7 @@ const SCREENS = {
       ]);
     };
     const built = [['Sunny Steps', 112, 'mint', 'สบาย ๆ'], ['Neon Party', 124, 'star', 'กำลังสนุก'], ['Blue Groove', 118, 'q', 'เท่ โยกเพลิน'], ['Turbo Paws', 136, 'bass', 'เร็ว มันส์'],
-      ['Fiesta Latina', 126, 'mint', '💃 ลาตินสนุก'], ['Mambo Paws', 134, 'q', '🎺 ลาตินมันส์']];
+      ['Fiesta Latina', 126, 'salsa', '💃 ลาตินสนุก', '#ff5a36'], ['Mambo Paws', 134, 'mambo', '🎺 ลาตินมันส์', '#12a594']];
     app.append(header('เลือกเพลง', 'home'), el('main', { class: 'songs' }, [
       button('🌐 เล่นออนไลน์คนละเครื่อง (สร้างห้อง / เข้าห้อง)', () => go('room'), 'blue big'),
       el('h2', { class: 'ribbon' }, '★ เลือกเกม แล้วแตะเพลง ★'),
@@ -149,8 +149,8 @@ const SCREENS = {
           for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
         } }, [el('b', {}, `${icon} ${name}`), el('span', {}, note)]))),
       players(),
-      el('div', { class: 'discs' }, built.map(([name, bpm, id, note]) => el('button', {
-        type: 'button', class: 'disc', style: `--c:${CHARACTERS[id].color}`,
+      el('div', { class: 'discs' }, built.map(([name, bpm, id, note, color]) => el('button', {
+        type: 'button', class: 'disc', style: `--c:${color || CHARACTERS[id].color}`,
         onclick: () => { session.song = { type: 'beat', bpm, offset: 0, name, key: `beat:${name}` }; go('calibrate'); },
       }, [dancerImg(id), el('b', {}, name), el('span', {}, note), el('em', {}, '▶ เต้น')]))),
       el('div', { class: 'panel' }, [

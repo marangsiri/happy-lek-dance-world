@@ -30,4 +30,4 @@ export const partyLogo = (cls = '') => el('div', { class: `party ${cls}`, role: 
   el('b', { class: 'w2', 'aria-hidden': 'true' }, 'PARTY'),
 ]);
 
-export const dancerImg = (id, cls = '') => el('img', { src: `assets/characters/${id}.webp`, alt: '', class: cls });
+export const dancerImg = (id, cls = '') => el('img', { src: `assets/characters/${id}.${id === 'salsa' || id === 'mambo' ? 'png' : 'webp'}`, alt: '', class: cls });
