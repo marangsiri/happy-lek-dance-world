@@ -36,6 +36,10 @@ export function playScreen({ app, session, go }, header) {
   const count = el('div', { class: 'count' });
   const warn = el('div', { class: 'warn', hidden: '' }, '⚠ กล้องมองไม่เห็นตัว ขยับเข้ามาในกรอบ');
   const now = el('div', { class: 'move now' }), next = el('div', { class: 'move next' });
+  // the coming move, shown as a figure, and a bar that fills until it is time to change
+  const preview = el('div', { class: 'preview' }), upcoming = el('div', { class: 'upcoming' }, [preview, next]);
+  const beatbar = el('div', { class: 'beatbar', hidden: '' }, [el('b'), el('i', {}, el('u'))]);
+  let nextStep = null;
   const score = el('b', {}, '0'), comboEl = el('b', {}, '0'), stars = el('b', { class: 'stars' }, '☆☆☆☆☆');
   const progress = el('i');
   const hud = el('div', { class: 'hud' }, [el('span', {}, ['คะแนน ', score]), stars, el('span', {}, ['Combo ', comboEl])]);
@@ -50,7 +54,7 @@ export function playScreen({ app, session, go }, header) {
   if (!noCam) { stage.append(camera.element(), skel, fx, warn, happy, lek); camera.element().play().catch(() => {}); }
   if (noCam) hud.hidden = true;
   if (touch) { stage.append(demo, me, count); layer = createTouchLayer(fx); }
-  else coach.append(me, pop, count);
+  else coach.append(me, pop, count, beatbar);
   // the box takes the camera's own shape, so the picture fills it on phones and computers alike
   const fit = () => { if (!noCam) stage.style.setProperty('--ar', camera.aspect()); };
   fit();
@@ -73,11 +77,12 @@ export function playScreen({ app, session, go }, header) {
   app.append(header(session.match?.players.length > 1 ? `ตาของ ${session.match.current.name}` : touch ? 'AR ต่อยบล็อก' : 'เต้นเลย!', room ? 'home' : noCam ? 'song' : 'calibrate'), el('main', { class: `play ${touch ? 'touch' : noCam ? 'solo' : 'dance'}` }, [
     el('div', { class: 'top' }, [hud, el('div', { class: 'progress' }, progress), rivals, unstick, el('div', { class: 'row' }, [start, pauseBtn, finishBtn, skelBtn]), panel]),
     el('section', { class: 'main' }, touch ? [stage] : [coach]),
-    el('section', { class: 'side' }, [yt, touch || noCam ? null : stage, touch || noCam ? null : match, touch ? null : el('div', { class: 'moves' }, [now, next])]),
+    el('section', { class: 'side' }, [yt, touch || noCam ? null : stage, touch || noCam ? null : match, touch ? null : el('div', { class: 'moves' }, [now, upcoming])]),
     hint,
   ]));
 
   const dancer = mountNeon(touch ? demo : coach, { pose: touch ? demoPose : coachPose, span: touch ? 3 : 4.3 });
+  const peek = touch ? null : mountNeon(preview, { pose: () => (nextStep ? mirrorPose(nextStep.move.keys[0]) : NEUTRAL), span: 3 });
   const cheer = (good, bad) => { for (const m of [happy, lek, me]) { m.classList.toggle('jump', good); m.classList.toggle('sad', bad); } };
 
   // ----- music -----
@@ -277,10 +282,20 @@ export function playScreen({ app, session, go }, header) {
       shown = idx;
       now.replaceChildren(...label(timeline.steps[idx], 'ท่านี้'));
       next.replaceChildren(...label(timeline.steps[idx + 1], 'ท่าต่อไป'));
+      nextStep = timeline.steps[idx + 1] || null;
     }
     const left = timeline.start - t;
     count.textContent = running && left > 0 && left <= 3.2 ? String(Math.ceil(left - 0.2) || 'GO!') : '';
     if (running && left > 3.2) count.textContent = 'เตรียมตัว!';
+    const coming = !touch && running ? timeline.steps.find((q) => q.start > t) : null;
+    beatbar.hidden = !coming || left > 3.2;
+    if (!beatbar.hidden) {
+      const span = Math.min(coming.start - (timeline.steps[coming.index - 1]?.start ?? coming.start - timeline.gap), 4);
+      const wait = coming.start - t, soon = wait <= 60 / config.bpm;
+      beatbar.classList.toggle('soon', soon);
+      beatbar.querySelector('b').textContent = `${soon ? 'เปลี่ยน!' : 'เตรียม'} ${coming.move.icon} ${coming.move.th}`;
+      beatbar.querySelector('u').style.width = `${Math.round(Math.max(0, Math.min(1, 1 - wait / span)) * 100)}%`;
+    }
     progress.style.width = `${Math.max(0, Math.min(1, (t - timeline.start) / (timeline.end - timeline.start))) * 100}%`;
     warn.hidden = noCam || !(running && performance.now() - lastLm > 1000);
 
@@ -367,6 +382,6 @@ export function playScreen({ app, session, go }, header) {
     dead = true; running = false; cancelAnimationFrame(raf);
     document.removeEventListener('visibilitychange', hidden);
     camera.onFrame(null); camera.onLost(null); offRoom?.();
-    music?.destroy(); dancer?.destroy();
+    music?.destroy(); dancer?.destroy(); peek?.destroy();
   };
 }

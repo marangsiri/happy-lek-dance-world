@@ -7,6 +7,7 @@ import { createRoom, SONGS, MAX_DEVICES } from '../online/room.js';
 import { hostTransport, joinTransport } from '../online/peer.js';
 import { DIFFICULTY } from '../dance/timeline.js';
 import { showPodium } from './podium.js';
+import { qrDataUrl } from '../online/qr.js';
 
 export function leaveRoom(session) {
   session.music?.destroy(); session.music = null;
@@ -59,8 +60,13 @@ export function roomScreen({ app, session, go }, header) {
   const roster = (room, note) => el('ul', { class: 'roster' }, room.state.players.map((p) => el('li', { class: p.gone ? 'gone' : '' }, [
     el('b', {}, p.id === room.me ? `${p.name} (คุณ)` : p.name), el('span', {}, p.gone ? 'ออกไปแล้ว' : note(p))])));
 
+  let qrImage = null; // made once, kept while the player list redraws
   function lobby(room) {
     const link = `${location.origin}${location.pathname}?room=${room.code}`;
+    if (!qrImage) {
+      qrImage = el('img', { class: 'qr', alt: 'QR Code เข้าห้อง', hidden: '' });
+      qrDataUrl(link).then((url) => { qrImage.src = url; qrImage.hidden = false; }, () => {}); // the code and link still work
+    }
     const copy = button('🔗 คัดลอกลิงก์ชวนเพื่อน', () => navigator.clipboard?.writeText(link).then(() => { copy.textContent = '✅ คัดลอกแล้ว ส่งให้เพื่อนได้เลย'; }, () => { copy.textContent = link; }), 'blue');
     const setup = session.roomSetup ||= { ...room.state.setup };
     const chips = (items, key) => {
@@ -72,7 +78,7 @@ export function roomScreen({ app, session, go }, header) {
       return row;
     };
     show(
-      el('div', { class: 'panel code' }, [el('small', {}, 'รหัสห้อง'), el('b', {}, room.code), copy]),
+      el('div', { class: 'panel code' }, [el('small', {}, 'รหัสห้อง'), el('b', {}, room.code), qrImage, el('small', {}, 'สแกน QR ด้วยกล้องมือถือเพื่อเข้าห้อง'), copy]),
       roster(room, () => '✔ อยู่ในห้อง'),
       room.isHost ? el('div', { class: 'panel' }, [
         chips([['dance', '💃 เต้นตามโค้ช'], ['touch', '🥊 AR ต่อยบล็อก']], 'mode'),
