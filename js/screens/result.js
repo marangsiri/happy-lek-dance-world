@@ -5,7 +5,7 @@ import * as sfx from '../music/sfx.js';
 export function resultScreen({ app, session, go }, header) {
   const r = session.result;
   if (!r) { queueMicrotask(() => go('home')); return null; }
-  const again = () => { session.result = null; go('calibrate'); };
+  const again = () => { session.result = null; session.match = null; go('calibrate'); };
   const actions = () => el('div', { class: 'row' }, [
     button('🔁 เต้นอีกรอบ', again, 'gold'),
     button('🎵 เปลี่ยนเพลง', () => { session.result = null; go('song'); }, 'pink'),
@@ -20,6 +20,10 @@ export function resultScreen({ app, session, go }, header) {
     return null;
   }
   const s = r.summary;
+  const match = session.match;
+  const many = !!match && match.players.length > 1;
+  // each finished turn is recorded once, even if this screen is drawn again
+  if (match && !r.recorded) { r.recorded = true; r.name = match.current?.name; match.record(s); }
   const reward = claimReward(r.config.matchId, r.songKey, s);
   const win = s.stars >= 3;
 
@@ -32,6 +36,7 @@ export function resultScreen({ app, session, go }, header) {
   const board = el('main', { class: 'result' }, [
     el('section', {}, [viewer, cup ? el('figure', { class: 'cup' }, [el('img', { src: `assets/rewards/${cup[0]}.webp`, alt: '' }), el('figcaption', {}, cup[1])]) : null]),
     el('section', {}, [
+      many ? el('h2', { class: 'ribbon' }, r.name) : null,
       el('h2', { class: 'bigword' }, title),
       el('div', { class: 'bigstars', 'aria-label': `${s.stars} ดาว` }, [1, 2, 3, 4, 5].map((i) => el('img', { src: 'assets/rewards/star-gold.webp', alt: '', class: i <= s.stars ? 'on' : '', style: `animation-delay:${i * 0.15}s` }))),
       s.valid ? null : el('p', { class: 'error' }, s.played < 0.6 ? 'จบเพลงก่อนกำหนด ต้องเต้นอย่างน้อย 60% ของรอบจึงจะได้ดาวและรางวัล' : `กล้องเห็นตัวเพียง ${Math.round(s.tracked * 100)}% ของรอบ (ต้อง 60%) รอบนี้จึงยังไม่ได้ดาวและรางวัล`),
@@ -42,7 +47,9 @@ export function resultScreen({ app, session, go }, header) {
         stat('XP', `+${reward.xp} (Lv.${lv.level})`), stat('Dance Coins', `+${reward.dc} DC`),
       ]),
       reward.bonuses.length ? el('p', {}, reward.bonuses.join(' · ')) : null,
-      actions(),
+      !many ? actions() : el('div', { class: 'row' }, match.done
+        ? [button('🏆 ประกาศผู้ชนะ', () => { session.result = null; go('podium'); }, 'gold big')]
+        : [button(`▶ ถึงตา ${match.current.name}`, () => { session.result = null; go('calibrate'); }, 'gold big')]),
     ]),
   ]);
 

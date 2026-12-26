@@ -43,7 +43,7 @@ export function playScreen({ app, session, go }, header) {
   const fx = el('canvas', { class: 'fx' });
   const match = el('div', { class: 'match', hidden: '' }, [el('b'), el('i', {}, el('u'))]);
   const feet = el('div', { class: 'feet', hidden: '' });
-  const me = el('figure', { class: 'mini' }, [dancerImg(state().character), el('figcaption', {}, 'คุณ')]);
+  const me = el('figure', { class: 'mini' }, [dancerImg(state().character), el('figcaption', {}, session.match?.players.length > 1 || session.names[0]?.trim() ? session.match.current.name : 'คุณ')]);
 
   if (!noCam) { stage.append(camera.element(), skel, fx, warn, happy, lek); camera.element().play().catch(() => {}); }
   if (noCam) hud.hidden = true;
@@ -63,7 +63,7 @@ export function playScreen({ app, session, go }, header) {
   const panel = el('div', { class: 'tapbox' });
   const yt = song.type === 'youtube' ? video : null;
 
-  app.append(header(touch ? 'AR แตะเป้า' : 'เต้นเลย!', noCam ? 'song' : 'calibrate'), el('main', { class: `play ${touch ? 'touch' : noCam ? 'solo' : 'dance'}` }, [
+  app.append(header(session.match?.players.length > 1 ? `ตาของ ${session.match.current.name}` : touch ? 'AR แตะเป้า' : 'เต้นเลย!', noCam ? 'song' : 'calibrate'), el('main', { class: `play ${touch ? 'touch' : noCam ? 'solo' : 'dance'}` }, [
     el('div', { class: 'top' }, [hud, el('div', { class: 'progress' }, progress), el('div', { class: 'row' }, [start, pauseBtn, finishBtn, skelBtn]), panel]),
     el('section', { class: 'main' }, touch ? [stage] : [coach]),
     el('section', { class: 'side' }, [yt, touch || noCam ? null : stage, touch || noCam ? null : match, touch ? null : el('div', { class: 'moves' }, [now, next])]),
@@ -130,7 +130,7 @@ export function playScreen({ app, session, go }, header) {
     }
     music.play(); // must run directly inside the tap (iOS)
     const duration = music.duration?.() || Infinity;
-    config = makeConfig({ videoId: song.videoId, bpm: song.bpm, offset: song.offset, difficulty: session.difficulty, length: session.length, hardEnd: duration - 1, upperOnly: session.upperOnly });
+    config = makeConfig({ seed: session.match?.seed, videoId: song.videoId, bpm: song.bpm, offset: song.offset, difficulty: session.difficulty, length: session.length, hardEnd: duration - 1, upperOnly: session.upperOnly });
     if (touch) {
       const t = buildTargets(config);
       timeline = { ...t, keys: t.specs, steps: [] };
