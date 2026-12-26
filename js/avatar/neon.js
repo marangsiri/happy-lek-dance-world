@@ -2,7 +2,7 @@
 // Screen-left is cyan and screen-right pink, matching the skeleton on the mirrored camera.
 const CYAN = '#2ee6ff', PINK = '#ff4fa3', WHITE = '#eaf6ff';
 
-export function mountNeon(host, { pose }) {
+export function mountNeon(host, { pose, span = 4.3 }) {
   const canvas = document.createElement('canvas');
   host.appendChild(canvas);
   const g = canvas.getContext('2d');
@@ -16,10 +16,10 @@ export function mountNeon(host, { pose }) {
     }
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
-    const u = Math.min(h / 4.15, w / 3.5);            // one torso length in pixels
-    const cx = w / 2 + (p.sway || 0) * u * 0.18;
+    const u = Math.min(h / 4.15, w / span);            // one torso length in pixels
+    const cx = w / 2 + (p.sway || 0) * u * 0.18 + (p.moveX || 0) * u * 1.1; // walking across the floor
     const floor = h - u * 0.3;
-    const hipY = floor - u * (1.45 - (p.crouch || 0) * 1.45 + (p.jump || 0));
+    const hipY = floor - u * (1.45 - (p.crouch || 0) * 1.45 + (p.jump || 0) * 1.6);
     const shY = hipY - u;
     const hx = (p.hipX || 0) * u, head = (p.headX || 0) * u * 1.6; // exaggerated so it reads from far away
     const limb = ([x, y], side, deg, len) => [x + side * Math.sin(deg * Math.PI / 180) * len * u, y + Math.cos(deg * Math.PI / 180) * len * u];
