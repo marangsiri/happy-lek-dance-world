@@ -11,7 +11,7 @@ import { parseVideoId } from './js/music/player.js';
 import { claimReward, state } from './js/economy/store.js';
 import { createMatch } from './js/economy/match.js';
 import { createRoom, cleanSummary, cleanSetup } from './js/online/room.js';
-import { buildTargets, createTouchGame, summarizeTouch, LEAD, WINDOW } from './js/dance/targets.js';
+import { buildTargets, createTouchGame, summarizeTouch } from './js/dance/targets.js';
 
 const log = []; let fail = 0, pass = 0;
 const ok = (c, name, extra = '') => { c ? pass++ : fail++; log.push(`${c ? 'PASS' : 'FAIL'}  ${name} ${extra}`); };
@@ -20,7 +20,7 @@ const ok = (c, name, extra = '') => { c ? pass++ : fail++; log.push(`${c ? 'PASS
 function landmarks(p, aspect = 4 / 3, { legs = true } = {}) {
   const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0 }));
   const set = (i, x, y) => { lm[i] = { x: x / aspect, y, visibility: 0.99 }; };
-  const cx = aspect / 2, hx = (p.hipX || 0) * 0.22, rise = (p.jump || 0) * 0.22, drop = (p.crouch || 0) * 0.34, hipY = 0.55 - rise + drop, shY = hipY - 0.22;
+  const cx = aspect / 2 + (p.moveX || 0) * 0.22, hx = (p.hipX || 0) * 0.22, rise = (p.jump || 0) * 0.22, drop = (p.crouch || 0) * 0.34, hipY = 0.55 - rise + drop, shY = hipY - 0.22;
   const limb = (from, side, deg, len) => [from[0] + side * Math.sin(deg * Math.PI / 180) * len, from[1] + Math.cos(deg * Math.PI / 180) * len];
   for (const [s, sh, el, wr, hip, kn, an, k] of [[1, 11, 13, 15, 23, 25, 27, 'L'], [-1, 12, 14, 16, 24, 26, 28, 'R']]) {
     const S = [cx + hx + s * 0.08, shY], E = limb(S, s, p['ua' + k], 0.13), W = limb(E, s, p['fa' + k], 0.13);
@@ -47,7 +47,7 @@ ok(lm[15].x > 0.5 && lm[15].y < lm[11].y, 'player left wrist is on image right (
 ok(mirrorPose(L.keys[0]).uaR === 165, 'coach mirrors: its right arm (screen left) does the player left move');
 
 for (const m of MOVES) {
-  const e = createExtractor(); e.extract(landmarks(NEUTRAL), 4 / 3);
+  const e = createExtractor(); for (let i = 0; i < 20; i++) e.extract(landmarks(NEUTRAL), 4 / 3); // the countdown
   const worst = Math.min(...m.keys.map((k) => accuracy(e.extract(landmarks(k), 4 / 3), k, m.use, m.main)));
   ok(worst > 0.85, `${m.id}: performing it scores high`, worst.toFixed(2));
   const idle = Math.max(...m.keys.map((k) => accuracy(stand, k, m.use, m.main)));
@@ -113,84 +113,53 @@ ok(state().dc - before === 75, 'reward is paid once per match');
 Object.assign(state(), JSON.parse(snapshot));
 saved === null ? localStorage.removeItem('hlDance.v1') : localStorage.setItem('hlDance.v1', saved);
 
-// ----- AR touch mode -----
+// ----- AR beat mode -----
 {
   const A = 4 / 3;
-  const stood = () => landmarks(NEUTRAL, A);
-  const put = (lm, i, x, y) => { lm[i] = { x: x / A, y, visibility: 0.99 }; };
-  const one = (type, extra = {}) => createTouchGame([{ index: 0, time: 3, type, side: 1, spot: 0, ...extra }]);
-  const show = (game, lm = stood()) => { game.update(lm, A, 3 - LEAD); return game.active()[0]; };
-
-  for (const [type, limb] of [['hand', 15], ['hand', 16], ['foot', 27], ['foot', 28], ['hip', 23], ['hip', 24]]) {
-    const game = one(type), q = show(game), lm = stood();
-    put(lm, limb, q.x, q.y);
-    const hits = game.update(lm, A, 3);
-    ok(q.type === type && hits.length === 1 && hits[0].grade === 'PERFECT!', `${type} target touched by landmark ${limb}`);
+  // a standing body, then the body doing one action
+  const DO = {
+    punchL: { uaL: 90, faL: 150 }, punchR: { uaR: 90, faR: 150 }, punchBoth: { uaL: 90, faL: 150, uaR: 90, faR: 150 },
+    stepL: {}, stepR: {}, jump: { jump: 0.3 }, duck: { crouch: 0.3 }, up: { uaL: 165, faL: 175, uaR: 165, faR: 175 },
+  };
+  const body = (type) => {
+    const lm = landmarks({ ...NEUTRAL, ...DO[type] }, A);
+    if (type === 'stepL' || type === 'stepR') for (const q of lm) q.x += (type === 'stepL' ? 0.09 : -0.09) / A;
+    return lm;
+  };
+  const play = (spec, act, from = 2.85) => {
+    const game = createTouchGame([{ index: 0, time: 3, type: spec }]), events = [];
+    for (let t = 1; t < 3.6; t += 1 / 24) events.push(...game.update(t >= from && act ? body(act) : body(), A, t), ...game.expire(t));
+    return events;
+  };
+  for (const type of Object.keys(DO)) {
+    ok(play(type, type)[0]?.hit, `${type}: doing it on the beat hits`);
+    ok(play(type, null)[0]?.hit === false, `${type}: standing still misses`);
   }
-  for (const type of ['hand', 'foot', 'hip', 'beam']) {
-    const game = one(type); show(game);
-    let n = 0;
-    for (let t = 2; t < 3.6; t += 1 / 24) n += game.update(stood(), A, t).length;
-    const miss = game.expire(3 + WINDOW + 0.01);
-    ok(n === 0 && miss.length === 1 && !miss[0].lost, `${type}: standing still misses`);
-  }
+  for (const type of ['stepL', 'stepR', 'jump', 'duck', 'up']) ok(!play(type, type, 0.5)[0]?.hit, `${type}: holding it from the start does not count`);
+  for (const [want, act] of [['punchL', 'punchR'], ['stepL', 'stepR'], ['jump', 'duck'], ['punchBoth', 'punchL']]) ok(!play(want, act)[0]?.hit, `${want}: doing ${act} instead misses`);
   {
-    const game = one('hand'), q = show(game), lm = stood(); put(lm, 16, q.x, q.y);
-    ok(game.update(lm, A, 3 - WINDOW - 0.1).length === 0, 'touching far too early does not count');
-  }
-  {
-    const q = show(one('hand')), lm = stood(); put(lm, 16, q.x, q.y);
-    const g2 = one('hand'); g2.update(lm, A, 3 - LEAD);
-    ok(g2.update(lm, A, 3).length === 0, 'hand already resting on the spot does not count');
-    g2.update(stood(), A, 3.05);
-    ok(g2.update(lm, A, 3.1).length === 1, '...but counts after leaving and coming back');
-  }
-  {
-    const game = one('hand'), q = show(game), a = stood(), b = stood();
-    game.update(stood(), A, 2.9);
-    put(a, 15, q.x - 0.2, q.y); put(b, 15, q.x + 0.2, q.y);
-    game.update(a, A, 2.96);
-    ok(game.update(b, A, 3).length === 1, 'a fast swipe across the target counts');
-  }
-  for (const limb of [15, 16, 27, 28]) {
-    const game = one('beam'), q = show(game), a = stood(), b = stood();
-    game.update(stood(), A, 2.9);
-    put(a, limb, q.x - 0.15, q.y); put(b, limb, q.x + 0.15, q.y);
-    game.update(a, A, 2.96);
-    ok(game.update(b, A, 3).length === 1, `light beam swiped by landmark ${limb}`);
-  }
-  {
-    const half = () => landmarks(NEUTRAL, A, { legs: false });
-    ok(show(one('foot'), half()).type === 'hand', 'feet out of view: foot target becomes a hand target');
-    const noHips = half(); noHips[23].visibility = noHips[24].visibility = 0;
-    ok(show(one('hip'), noHips).type === 'hand', 'hips out of view: hip target becomes a hand target');
-  }
-  {
-    const game = one('hand'); game.update(null, A, 3);
+    const game = createTouchGame([{ index: 0, time: 3, type: 'jump' }]); game.update(null, A, 2);
     const miss = game.expire(4);
     ok(miss.length === 1 && miss[0].lost && !summarizeTouch(miss).valid, 'nobody in frame -> lost, no stars');
   }
-  for (const d of ['easy', 'normal', 'hard']) {
-    const tl = buildTargets(makeConfig({ seed: 11, bpm: 124, difficulty: d, length: 30 }));
+  for (const d of ['easy', 'normal', 'hard']) for (const bpm of [112, 136]) {
+    const tl = buildTargets(makeConfig({ seed: 11, bpm, difficulty: d, length: 30 }));
     const game = createTouchGame(tl.specs), events = [];
-    for (let t = tl.start - 2; t < tl.end + 1; t += 1 / 24) {
-      const lm = stood();
-      const due = game.active().find((q) => Math.abs(q.time - t) < 0.1);
-      if (due && t > due.time - 0.1) put(lm, { hand: 15, foot: 27, hip: 23, beam: 15 }[due.type], due.x, due.y);
-      events.push(...game.update(lm, A, t), ...game.expire(t));
+    for (let t = tl.start - 3; t < tl.end + 1; t += 1 / 30) {
+      // act around each beat, stand in between; punches swing out from the body each time
+      const due = tl.specs.find((q) => t > q.time - 0.2 && t < q.time + 0.12);
+      events.push(...game.update(body(due?.type), A, t), ...game.expire(t));
     }
     const s = summarizeTouch(events);
-    ok(events.length === tl.specs.length && s.stars === 5, `touch ${d}: hitting on the beat -> 5 stars`, `${s.percent}% of ${tl.specs.length}`);
+    ok(events.length === tl.specs.length && s.stars === 5, `beat ${d} ${bpm}: hitting on the beat -> 5 stars`, `${s.percent}% of ${tl.specs.length}`);
   }
-  {
-    const game = createTouchGame([{ index: 0, time: 3, type: 'hand', side: 1, spot: 1 }, { index: 1, time: 3.2, type: 'hip', side: 1, spot: 0 }]);
-    game.update(stood(), A, 2.5);
-    const [p, q] = game.active();
-    ok(q && Math.hypot(p.x - q.x, p.y - q.y) >= p.r + q.r, 'targets shown together do not overlap');
-  }
-  const big = buildTargets(makeConfig({ seed: 2, bpm: 136, difficulty: 'hard', length: 90 })).specs;
-  ok(big.every((s, i) => !['foot', 'hip'].includes(s.type) || !['foot', 'hip'].includes(big[i - 1]?.type)), 'never two foot/hip targets in a row');
+  const chart = buildTargets(makeConfig({ seed: 4, bpm: 124, difficulty: 'normal', length: 60 }));
+  ok(new Set(chart.specs.map((q) => q.type)).size === 8, 'a minute uses all eight actions');
   ok([112, 124, 136].every((bpm) => buildTimeline(makeConfig({ seed: 1, bpm, difficulty: 'easy', length: 30 })).gap < 1.1), 'easy mode: a new pose about every second');
+  const dance = buildTimeline(makeConfig({ seed: 8, bpm: 124, difficulty: 'normal', length: 60 }));
+  const ids = dance.steps.map((q) => q.move.id);
+  ok(new Set(ids.slice(0, 20)).size === 20, 'no move repeats in the first twenty', String(new Set(ids).size));
+  ok(['walkL', 'walkR', 'jump', 'waveL', 'waveBoth'].every((id) => MOVE_BY_ID[id].level === 1), 'walking, jumping and waving are in easy mode');
 }
 
 const easyMoves = MOVES.filter((m) => m.level === 1);
@@ -230,10 +199,15 @@ ok(accuracy(feat(MOVE_BY_ID.headL.keys[0]), MOVE_BY_ID.headR.keys[0], ['headX'])
   ok(c.state.phase === 'playing' && c.state.players[1].summary.percent === 90, 'one result per player; waits for the last');
   host.beat(); clock = 60000; host.beat();
   ok(!host.state.players[3].gone, 'a host whose screen slept does not throw friends out');
-  for (let i = 0; i < 6; i++) { clock += 3000; b.beat(); c.beat(); host.beat(); }
+  for (let i = 0; i < 22; i++) { clock += 3000; b.beat(); c.beat(); host.beat(); }
   ok(host.state.phase === 'done' && host.state.players[3].gone && c.state.phase === 'done', 'a device that vanishes does not block the result');
-  host.again(); ok(b.state.phase === 'lobby' && b.state.players.length === 3 && !b.state.players[1].summary, 'another round keeps those still here');
-  c.leave(); ok(host.state.players.length === 2, 'leaving frees the seat');
+  d.beat(); ok(!host.state.players[3].gone, 'a friend who comes back is shown again');
+  host.again(); ok(b.state.phase === 'lobby' && b.state.players.length === 4 && !b.state.players[1].summary, 'another round keeps those still here');
+  d.leave(); c.leave(); ok(host.state.players.length === 2, 'leaving frees the seat');
+  host.start({ song: 'Neon Party' }); b.skip(); host.ready();
+  ok(host.state.phase === 'playing' && host.state.players[1].summary.valid === false, 'a friend without a camera does not block the start');
+  host.final(sum(50)); ok(b.state.phase === 'done', '...or the result');
+  host.again();
   host.leave(); ok(b.error.includes('ปิดห้อง'), 'guests hear that the host closed the room');
   b.leave();
   const bad = cleanSummary({ valid: 'yes', percent: 1e9, points: -5, stars: NaN });
