@@ -75,7 +75,7 @@ export function roomScreen({ app, session, go }, header) {
       el('div', { class: 'panel code' }, [el('small', {}, 'รหัสห้อง'), el('b', {}, room.code), copy]),
       roster(room, () => '✔ อยู่ในห้อง'),
       room.isHost ? el('div', { class: 'panel' }, [
-        chips([['dance', '💃 เต้นตามโค้ช'], ['touch', '🎯 AR แตะเป้า']], 'mode'),
+        chips([['dance', '💃 เต้นตามโค้ช'], ['touch', '🥊 AR ต่อยบล็อก']], 'mode'),
         chips(SONGS.map(([n]) => [n, n]), 'song'),
         chips(Object.entries(DIFFICULTY).map(([id, d], i) => [id, `${'★'.repeat(i + 1)} ${d.th}`]), 'difficulty'),
         chips([30, 60, 90].map((n) => [n, `${n} วินาที`]), 'length'),
@@ -88,7 +88,7 @@ export function roomScreen({ app, session, go }, header) {
   function waiting(room) {
     show(
       dancerImg(state().character, 'roomdancer'),
-      el('h2', { class: 'bigword' }, 'เต้นจบแล้ว! รอเพื่อนก่อน'),
+      el('h2', { class: 'bigword' }, session.skippedRound === room.state.round ? 'รอบนี้นั่งเชียร์เพื่อน' : 'เต้นจบแล้ว! รอเพื่อนก่อน'),
       roster(room, (p) => (p.summary ? `✔ ${p.points.toLocaleString()} คะแนน` : `กำลังเต้น… ${p.points.toLocaleString()}`)),
       room.isHost ? button('ประกาศผลเลย ไม่ต้องรอ', () => room.force(), 'blue') : null,
       exit(),
@@ -105,7 +105,7 @@ export function roomScreen({ app, session, go }, header) {
     }
     if (!room.state) { show(el('p', { class: 'status' }, 'กำลังเข้าห้อง…'), exit()); return; }
     const { phase, setup } = room.state, me = room.player();
-    if (phase === 'ready' || (phase === 'playing' && !me.summary && session.playedRound !== room.state.round)) {
+    if (!me.summary && session.skippedRound !== room.state.round && (phase === 'ready' || (phase === 'playing' && session.playedRound !== room.state.round))) {
       Object.assign(session, { mode: setup.mode, difficulty: setup.difficulty, length: setup.length,
         song: { type: 'beat', bpm: setup.bpm, offset: 0, name: setup.song, key: `beat:${setup.song}` } });
       go('calibrate');
@@ -123,7 +123,7 @@ export function roomScreen({ app, session, go }, header) {
     }
     if (stopPodium) { go('room'); return; } // the host started a new round
     // redraw only when something visible changed, so the buttons are not replaced under a finger
-    const next = JSON.stringify([phase, room.state.players]);
+    const next = JSON.stringify([phase === 'ready' ? 'playing' : phase, room.state.players]);
     if (next === shown) return;
     shown = next;
     if (phase === 'lobby') { session.roomSetup ||= null; lobby(room); }
