@@ -1,5 +1,4 @@
 import { CHARACTERS } from './avatar/avatar.js';
-import { mountDancer } from './avatar/scene.js';
 import * as camera from './pose/camera.js';
 import { bodyCheck } from './pose/features.js';
 import { parseVideoId } from './music/player.js';
@@ -8,7 +7,7 @@ import { MOVES, NEUTRAL, mirrorPose, lerpPose } from './dance/moves.js';
 import { state, save, levelFor, STAR_DC } from './economy/store.js';
 import { playScreen } from './screens/play.js';
 import { resultScreen } from './screens/result.js';
-import { $, el, button } from './ui.js';
+import { $, el, button, partyLogo, dancerImg } from './ui.js';
 
 const app = $('#app');
 const session = { song: null, difficulty: 'easy', length: 60, upperOnly: false, result: null };
@@ -53,7 +52,7 @@ const mascots = () => el('div', { class: 'mascots', 'aria-hidden': 'true' }, [
 const SCREENS = {
   splash({ app }) {
     app.append(el('div', { class: 'splash' }, [
-      el('img', { src: 'assets/ui/logo.webp', class: 'logo', alt: 'Happy & Lek Dance World' }),
+      partyLogo(),
       el('p', {}, 'เกมเต้นหน้ากล้องกับน้องแฮปปี้และเล็ก'),
       button('▶ แตะเพื่อเริ่ม', () => go('menu'), 'gold big'),
     ]), mascots());
@@ -62,7 +61,7 @@ const SCREENS = {
   menu({ app }) {
     const d = state();
     app.append(header('เมนูหลัก'), el('main', { class: 'menu' }, [
-      el('img', { src: 'assets/ui/logo.webp', class: 'logo small', alt: '' }),
+      partyLogo('small'),
       button('▶ เล่นเลย', () => go('character'), 'pink big'),
       button('🧍 ตัวละครของฉัน', () => go('character'), 'blue'),
       button('⚙ ตั้งค่า', () => go('settings'), 'blue'),
@@ -73,34 +72,37 @@ const SCREENS = {
 
   character({ app }) {
     let pick = state().character;
-    const viewer = el('div', { class: 'viewer' });
-    const info = el('p', { class: 'info' });
+    const ids = Object.keys(CHARACTERS);
+    const icons = { star: '♥', mint: '★', q: '🎧', bass: '⚡' };
+    const info = el('p', { class: 'info', 'aria-live': 'polite' });
     const cards = el('div', { class: 'cards' });
-    let dancer = null;
     const select = (id) => {
       pick = id;
       [...cards.children].forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.id === id)));
       const c = CHARACTERS[id];
       info.textContent = `${c.name} (${c.en}) · ${c.theme} · ${c.desc}`;
-      dancer?.setCharacter(id);
     };
     for (const [id, c] of Object.entries(CHARACTERS)) {
-      const card = el('button', { class: 'card', 'data-id': id, style: `--c:${c.color}`, onclick: () => select(id) }, [
-        el('img', { src: `assets/characters/${id}.webp`, alt: '' }), el('b', {}, c.name),
-      ]);
-      cards.append(card);
+      cards.append(el('button', { type: 'button', class: 'card', 'data-id': id, style: `--c:${c.color}`, onclick: () => select(id) }, [
+        dancerImg(id), el('b', {}, [el('i', { 'aria-hidden': 'true' }, icons[id]), c.name]),
+      ]));
     }
-    app.append(header('เลือกตัวละคร', 'menu'), el('main', { class: 'char' }, [
-      el('section', {}, [viewer, el('p', { class: 'note' }, '↔ ลากเพื่อหมุนดูรอบตัว')]),
-      el('section', {}, [cards, info,
-        el('div', { class: 'row' }, [
-          button('🔀 สุ่มเลือก', () => { const ids = Object.keys(CHARACTERS).filter((i) => i !== pick); select(ids[Math.floor(Math.random() * ids.length)]); }, 'blue'),
-          button('✔ ยืนยันตัวละคร', () => { state().character = pick; save(); go('mode'); }, 'gold'),
-        ])]),
-    ]));
-    dancer = mountDancer(viewer, pick, { drag: true, spin: false });
+    const step = (d) => select(ids[(ids.indexOf(pick) + d + ids.length) % ids.length]);
+    app.append(header('', 'menu'), el('main', { class: 'char' }, [
+      partyLogo('small'),
+      el('h2', { class: 'ribbon' }, '★ เลือกตัวละครของคุณ ★'),
+      el('div', { class: 'picker' }, [
+        button('‹', () => step(-1), 'arrow', { 'aria-label': 'ตัวก่อนหน้า' }),
+        cards,
+        button('›', () => step(1), 'arrow', { 'aria-label': 'ตัวถัดไป' }),
+      ]),
+      info,
+      el('div', { class: 'row' }, [
+        button('▶ ยืนยันตัวละคร', () => { state().character = pick; save(); go('mode'); }, 'gold big'),
+        button('🔀 สุ่มเลือก', () => { const rest = ids.filter((i) => i !== pick); select(rest[Math.floor(Math.random() * rest.length)]); }, 'blue'),
+      ]),
+    ]), mascots());
     select(pick);
-    return () => dancer.destroy();
   },
 
   mode({ app }) {

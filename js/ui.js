@@ -23,3 +23,11 @@ export function confetti(host, n = 60) {
     setTimeout(() => p.remove(), 4400);
   }
 }
+
+export const partyLogo = (cls = '') => el('div', { class: `party ${cls}`, role: 'img', 'aria-label': 'DANCE PARTY' }, [
+  el('span', { class: 'crown', 'aria-hidden': 'true' }, '👑'),
+  el('b', { class: 'w1', 'aria-hidden': 'true' }, 'DANCE'), ' ',
+  el('b', { class: 'w2', 'aria-hidden': 'true' }, 'PARTY'),
+]);
+
+export const dancerImg = (id, cls = '') => el('img', { src: `assets/characters/${id}.webp`, alt: '', class: cls });
