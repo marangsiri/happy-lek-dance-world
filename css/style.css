@@ -314,3 +314,6 @@ input[type=text]{font:400 1rem Mitr,system-ui,sans-serif;border-radius:14px;bord
 .pick span{font-size:.8rem;opacity:.9;text-align:center}
 .pick em{font-style:normal;font-weight:600;margin-top:4px;padding:3px 20px;border-radius:99px;background:linear-gradient(#ffe36b,#ffa800);color:#4a2500;border:2px solid #fff}
 @media (max-width:760px){.picks{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pick b{font-size:1rem}}
+/* YouTube songs: yourself first, the video right underneath, both on one screen */
+.play.dance.hasyt .camwrap{width:min(100%,calc(42vh * var(--ar,1.333)))}
+@media (orientation:portrait) and (max-width:600px){.play.dance.hasyt .side .yt{order:1}}
