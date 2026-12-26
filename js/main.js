@@ -10,6 +10,7 @@ import { resultScreen } from './screens/result.js';
 import { podiumScreen } from './screens/podium.js';
 import { roomScreen, leaveRoom } from './screens/room.js';
 import * as sfx from './music/sfx.js';
+import * as playlog from './playlog.js';
 import { createMatch, MAX_PLAYERS } from './economy/match.js';
 import { $, el, button, partyLogo, dancerImg } from './ui.js';
 
@@ -159,7 +160,12 @@ const SCREENS = {
       chips(Object.entries(DIFFICULTY).map(([id, d], i) => [id, `${'★'.repeat(i + 1)} ${d.th}`]), session.difficulty, (v) => { session.difficulty = v; }),
       chips([30, 60, 90].map((n) => [n, `${n} วินาที`]), session.length, (v) => { session.length = v; }),
     ]);
+    // how many have come to play; names are never shown here
+    const visitors = el('p', { class: 'note', hidden: '' });
+    playlog.counts().then((c) => { if (c) { visitors.textContent = `👥 วันนี้มีผู้เข้ามาเล่น ${c.today.people} คน · ทั้งหมด ${c.all.people} คน`; visitors.hidden = false; } });
     app.append(header('เลือกเพลง', 'home'), el('main', { class: 'songs' }, [
+      visitors,
+      playlog.on ? el('p', { class: 'note' }, '📝 เกมบันทึกชื่อเล่น เวลา และเพลงที่เล่นให้คุณครู ไม่บันทึกภาพหรือเสียง') : null,
       button('🌐 เล่นออนไลน์คนละเครื่อง (สร้างห้อง / เข้าห้อง)', () => go('room'), 'blue big'),
       el('h2', { class: 'ribbon' }, '★ เลือกเกม แล้วแตะเพลง ★'),
       el('div', { class: 'modes' }, [['dance', '💃', 'เต้นตามโค้ช', 'ทำท่าตามหุ่นเส้นเรืองแสง'], ['touch', '🥊', 'AR ต่อยบล็อก', 'บล็อกพุ่งเข้าหา ต่อย เตะ ตบมือ ก้าว กระโดด ย่อ ตามจังหวะ']].map(([id, icon, name, note]) =>
