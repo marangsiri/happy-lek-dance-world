@@ -1,0 +1,58 @@
+// Deterministic dance timeline: same MatchConfig -> same moves on every device.
+import { MOVES, RULES_VERSION } from './moves.js';
+
+export function rng(seed) { // mulberry32
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export const DIFFICULTY = {
+  easy:   { th: 'ง่าย',   levels: [1],       beats: 4, minGap: 1.8 },
+  normal: { th: 'ปานกลาง', levels: [1, 2],   beats: 2, minGap: 1.2 },
+  hard:   { th: 'ยาก',    levels: [1, 2, 3], beats: 2, minGap: 0.85 },
+};
+
+export function makeConfig(o) {
+  return { matchId: o.matchId || `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`,
+    seed: o.seed ?? Math.floor(Math.random() * 2 ** 31), videoId: o.videoId || null,
+    bpm: o.bpm, offset: o.offset || 0, difficulty: o.difficulty, length: o.length || 60,
+    upperOnly: !!o.upperOnly, hardEnd: o.hardEnd || Infinity, movesVersion: RULES_VERSION, rulesVersion: RULES_VERSION };
+}
+
+// Returns { steps:[{index, move, start, end}], keys:[{index, step, time, pose, use}], start, end }
+export function buildTimeline(cfg) {
+  const d = DIFFICULTY[cfg.difficulty];
+  const beat = 60 / cfg.bpm;
+  let every = d.beats;
+  while (every * beat < d.minGap) every *= 2;
+  const gap = every * beat;
+  const rand = rng(cfg.seed);
+  const pool = MOVES.filter((m) => d.levels.includes(m.level) && !(cfg.upperOnly && m.legs));
+
+  // first hit: on the beat grid, at least 5 s after the start (countdown + get ready)
+  // 9 s lead-in: time to walk back to the dancing spot
+  const first = cfg.offset + Math.ceil(9 / beat) * beat;
+  const end = Math.min(first + cfg.length, cfg.hardEnd ?? Infinity);
+  const steps = [], keys = [];
+  let t = first, last = null;
+  while (t < end - 0.01) {
+    let move;
+    do { move = pool[Math.floor(rand() * pool.length)]; } while (move === last && pool.length > 1);
+    if (t + gap * (move.keys.length - 1) > end - 0.6) {
+      move = pool.find((m) => m.keys.length === 1 && m !== last);
+      if (!move || t > end - 0.6) break;
+    }
+    last = move;
+    const step = { index: steps.length, move, start: t, end: t + gap * move.keys.length };
+    steps.push(step);
+    move.keys.forEach((pose, i) => keys.push({ index: keys.length, step: step.index, time: t + gap * i, pose, use: move.use, main: move.main }));
+    t = step.end;
+  }
+  return { steps, keys, gap, start: first, end: t };
+}
