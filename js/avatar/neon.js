@@ -16,11 +16,12 @@ export function mountNeon(host, { pose }) {
     }
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
-    const u = Math.min(h / 4.3, w / 3.6);            // one torso length in pixels
+    const u = Math.min(h / 4.15, w / 3.5);            // one torso length in pixels
     const cx = w / 2 + (p.sway || 0) * u * 0.18;
     const floor = h - u * 0.3;
     const hipY = floor - u * (1.45 - (p.crouch || 0) * 1.45 + (p.jump || 0));
     const shY = hipY - u;
+    const hx = (p.hipX || 0) * u, head = (p.headX || 0) * u * 1.6; // exaggerated so it reads from far away
     const limb = ([x, y], side, deg, len) => [x + side * Math.sin(deg * Math.PI / 180) * len * u, y + Math.cos(deg * Math.PI / 180) * len * u];
     const bone = (color, ...pts) => {
       g.strokeStyle = g.shadowColor = color;
@@ -35,10 +36,10 @@ export function mountNeon(host, { pose }) {
     g.lineWidth = 2; g.shadowBlur = 14; g.strokeStyle = g.shadowColor = CYAN;
     g.beginPath(); g.ellipse(w / 2, floor + u * 0.08, u * 1.15, u * 0.2, 0, 0, Math.PI * 2); g.stroke();
 
-    g.lineWidth = Math.max(5, u * 0.13); g.lineCap = g.lineJoin = 'round'; g.shadowBlur = 18;
-    const shL = [cx - u * 0.36, shY], shR = [cx + u * 0.36, shY], hL = [cx - u * 0.22, hipY], hR = [cx + u * 0.22, hipY];
+    g.lineWidth = Math.max(8, u * 0.2); g.lineCap = g.lineJoin = 'round'; g.shadowBlur = 26;
+    const shL = [cx - u * 0.36 + hx * 0.5, shY], shR = [cx + u * 0.36 + hx * 0.5, shY], hL = [cx - u * 0.22 + hx, hipY], hR = [cx + u * 0.22 + hx, hipY];
     bone(WHITE, shL, shR, hR, hL, shL);
-    g.beginPath(); g.strokeStyle = g.shadowColor = WHITE; g.arc(cx, shY - u * 0.46, u * 0.3, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.strokeStyle = g.shadowColor = WHITE; g.arc(cx + hx * 0.5 + head, shY - u * 0.46, u * 0.3, 0, Math.PI * 2); g.stroke();
 
     // the pose is the coach's own (mirrored): its right side appears on screen left
     for (const [color, s, sh, hip, ua, fa, th, shin] of [
@@ -47,9 +48,10 @@ export function mountNeon(host, { pose }) {
     ]) {
       const el = limb(sh, s, ua, 0.62), wr = limb(el, s, fa, 0.56);
       const knee = limb(hip, s, th, 0.75), ankle = limb(knee, s, shin, 0.72);
+      knee[0] -= hx * 0.5; ankle[0] -= hx; // feet stay put while the hips swing
       bone(color, sh, el, wr); bone(color, hip, knee, ankle);
       for (const q of [sh, el, hip, knee, ankle]) dot(color, q);
-      dot(color, wr, 0.17);                           // big "sensor" hands
+      dot(color, wr, 0.21);                           // big "sensor" hands
     }
     g.shadowBlur = 0;
   }
