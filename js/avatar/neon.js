@@ -1,0 +1,64 @@
+// "AR sensor" coach: the same pose data as the 3D avatar, drawn as glowing bones.
+// Screen-left is cyan and screen-right pink, matching the skeleton on the mirrored camera.
+const CYAN = '#2ee6ff', PINK = '#ff4fa3', WHITE = '#eaf6ff';
+
+export function mountNeon(host, { pose }) {
+  const canvas = document.createElement('canvas');
+  host.appendChild(canvas);
+  const g = canvas.getContext('2d');
+  let frame = 0, dead = false, poseFn = pose;
+
+  function draw(p) {
+    const dpr = Math.min(devicePixelRatio || 1, 1.5);
+    const w = host.clientWidth, h = host.clientHeight;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const u = Math.min(h / 4.3, w / 3.6);            // one torso length in pixels
+    const cx = w / 2 + (p.sway || 0) * u * 0.18;
+    const floor = h - u * 0.3;
+    const hipY = floor - u * (1.45 - (p.crouch || 0) * 1.45 + (p.jump || 0));
+    const shY = hipY - u;
+    const limb = ([x, y], side, deg, len) => [x + side * Math.sin(deg * Math.PI / 180) * len * u, y + Math.cos(deg * Math.PI / 180) * len * u];
+    const bone = (color, ...pts) => {
+      g.strokeStyle = g.shadowColor = color;
+      g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.stroke();
+    };
+    const dot = (color, [x, y], r = 0.09) => {
+      g.fillStyle = '#fff'; g.shadowColor = color;
+      g.beginPath(); g.arc(x, y, r * u, 0, Math.PI * 2); g.fill();
+    };
+
+    // floor ring
+    g.lineWidth = 2; g.shadowBlur = 14; g.strokeStyle = g.shadowColor = CYAN;
+    g.beginPath(); g.ellipse(w / 2, floor + u * 0.08, u * 1.15, u * 0.2, 0, 0, Math.PI * 2); g.stroke();
+
+    g.lineWidth = Math.max(5, u * 0.13); g.lineCap = g.lineJoin = 'round'; g.shadowBlur = 18;
+    const shL = [cx - u * 0.36, shY], shR = [cx + u * 0.36, shY], hL = [cx - u * 0.22, hipY], hR = [cx + u * 0.22, hipY];
+    bone(WHITE, shL, shR, hR, hL, shL);
+    g.beginPath(); g.strokeStyle = g.shadowColor = WHITE; g.arc(cx, shY - u * 0.46, u * 0.3, 0, Math.PI * 2); g.stroke();
+
+    // the pose is the coach's own (mirrored): its right side appears on screen left
+    for (const [color, s, sh, hip, ua, fa, th, shin] of [
+      [CYAN, -1, shL, hL, p.uaR, p.faR, p.thR, p.shR],
+      [PINK, 1, shR, hR, p.uaL, p.faL, p.thL, p.shL],
+    ]) {
+      const el = limb(sh, s, ua, 0.62), wr = limb(el, s, fa, 0.56);
+      const knee = limb(hip, s, th, 0.75), ankle = limb(knee, s, shin, 0.72);
+      bone(color, sh, el, wr); bone(color, hip, knee, ankle);
+      for (const q of [sh, el, hip, knee, ankle]) dot(color, q);
+      dot(color, wr, 0.17);                           // big "sensor" hands
+    }
+    g.shadowBlur = 0;
+  }
+
+  const tick = (now) => {
+    if (dead) return;
+    draw(poseFn(now / 1000));
+    frame = requestAnimationFrame(tick);
+  };
+  frame = requestAnimationFrame(tick);
+  return { setPoseFn(fn) { poseFn = fn; }, destroy() { dead = true; cancelAnimationFrame(frame); canvas.remove(); } };
+}
