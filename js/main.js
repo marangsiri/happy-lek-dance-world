@@ -140,6 +140,24 @@ const SCREENS = {
     };
     const built = [['Sunny Steps', 112, 'mint', 'สบาย ๆ'], ['Neon Party', 124, 'star', 'กำลังสนุก'], ['Blue Groove', 118, 'q', 'เท่ โยกเพลิน'], ['Turbo Paws', 136, 'bass', 'เร็ว มันส์'],
       ['Fiesta Latina', 126, 'salsa', '💃 ลาตินสนุก', '#ff5a36'], ['Mambo Paws', 134, 'mambo', '🎺 ลาตินมันส์', '#12a594']];
+    // listen before choosing: eight seconds of the built-in song
+    let sample = null, sampleTimer = 0, sampleBtn = null;
+    const hush = () => {
+      clearTimeout(sampleTimer); sample?.destroy(); sample = null;
+      if (sampleBtn) sampleBtn.textContent = '🔊 ฟังตัวอย่าง';
+      sampleBtn = null;
+    };
+    const listen = (e, name, bpm) => {
+      const btn = e.currentTarget, same = btn === sampleBtn;
+      hush();
+      if (same) return;
+      sample = createBeat(bpm, name); sample.play(); sampleBtn = btn; btn.textContent = '⏹ หยุดเพลง';
+      sampleTimer = setTimeout(hush, 8000);
+    };
+    const options = el('div', { class: 'panel' }, [
+      chips(Object.entries(DIFFICULTY).map(([id, d], i) => [id, `${'★'.repeat(i + 1)} ${d.th}`]), session.difficulty, (v) => { session.difficulty = v; }),
+      chips([30, 60, 90].map((n) => [n, `${n} วินาที`]), session.length, (v) => { session.length = v; }),
+    ]);
     app.append(header('เลือกเพลง', 'home'), el('main', { class: 'songs' }, [
       button('🌐 เล่นออนไลน์คนละเครื่อง (สร้างห้อง / เข้าห้อง)', () => go('room'), 'blue big'),
       el('h2', { class: 'ribbon' }, '★ เลือกเกม แล้วแตะเพลง ★'),
@@ -149,14 +167,12 @@ const SCREENS = {
           for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
         } }, [el('b', {}, `${icon} ${name}`), el('span', {}, note)]))),
       players(),
-      el('div', { class: 'discs' }, built.map(([name, bpm, id, note, color]) => el('button', {
+      options,
+      el('div', { class: 'discs' }, built.map(([name, bpm, id, note, color]) => el('div', { class: 'song' }, [el('button', {
         type: 'button', class: 'disc', style: `--c:${color || CHARACTERS[id].color}`,
         onclick: () => { session.song = { type: 'beat', bpm, offset: 0, name, key: `beat:${name}` }; go('calibrate'); },
-      }, [dancerImg(id), el('b', {}, name), el('span', {}, note), el('em', {}, '▶ เต้น')]))),
-      el('div', { class: 'panel' }, [
-        chips(Object.entries(DIFFICULTY).map(([id, d], i) => [id, `${'★'.repeat(i + 1)} ${d.th}`]), session.difficulty, (v) => { session.difficulty = v; }),
-        chips([30, 60, 90].map((n) => [n, `${n} วินาที`]), session.length, (v) => { session.length = v; }),
-      ]),
+      }, [dancerImg(id), el('b', {}, name), el('span', {}, note), el('em', {}, '▶ เต้น')]),
+      button('🔊 ฟังตัวอย่าง', (e) => listen(e, name, bpm), 'blue listen')]))),
       el('details', { class: 'panel' }, [
         el('summary', {}, '🎬 ใช้เพลงจาก YouTube'),
         words,
@@ -174,6 +190,7 @@ const SCREENS = {
         el('p', { class: 'note' }, 'เกมฟังจังหวะจาก YouTube เองไม่ได้ ต้องเคาะจังหวะ (Tap BPM) ก่อนเริ่ม'),
       ]),
     ]), mascots());
+    return hush;
   },
 
   // Never a dead end: once the camera is on the player may start at any time,
