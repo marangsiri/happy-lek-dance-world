@@ -1,17 +1,20 @@
 import { CHARACTERS } from './characters.js';
 import * as camera from './pose/camera.js';
 import { bodyCheck } from './pose/features.js';
-import { parseVideoId } from './music/player.js';
+import { parseVideoId, createBeat } from './music/player.js';
 import { DIFFICULTY } from './dance/timeline.js';
 import { state, save, levelFor } from './economy/store.js';
 import { playScreen } from './screens/play.js';
 import { resultScreen } from './screens/result.js';
 import { podiumScreen } from './screens/podium.js';
+import { roomScreen, leaveRoom } from './screens/room.js';
+import * as sfx from './music/sfx.js';
 import { createMatch, MAX_PLAYERS } from './economy/match.js';
 import { $, el, button, partyLogo, dancerImg } from './ui.js';
 
 const app = $('#app');
-const session = { song: null, difficulty: 'easy', mode: 'dance', length: 30, upperOnly: false, noCam: false, result: null, names: ['', '', '', ''], count: 1, match: null };
+const session = { song: null, difficulty: 'easy', mode: 'dance', length: 30, upperOnly: false, noCam: false, result: null, names: ['', '', '', ''], count: 1, match: null,
+  online: null, music: null, nick: '', invite: '', roomSetup: null, playedRound: 0 };
 const CAMERA_SCREENS = ['calibrate', 'play'];
 let cleanup = null;
 
@@ -21,8 +24,8 @@ export function go(name) {
   app.textContent = ''; app.className = `screen-${name}`;
   window.scrollTo(0, 0);
   // choosing a song (or going home) ends the match in progress
-  if (name === 'home' || name === 'song') session.match = null;
-  if (name === 'calibrate' && !session.match) session.match = createMatch(session.names.slice(0, session.count));
+  if (name === 'home' || name === 'song') { session.match = null; leaveRoom(session); }
+  if (name === 'calibrate' && !session.match && !session.online) session.match = createMatch(session.names.slice(0, session.count));
   cleanup = SCREENS[name]({ app, session, go }) || null;
   if (name !== 'play') app.append(el('p', { class: 'credit' }, 'เกมนี้ผลิตโดย คุณครูสิรินันทา สุนทรศิลป์'));
 }
@@ -137,6 +140,7 @@ const SCREENS = {
     };
     const built = [['Sunny Steps', 112, 'mint', 'สบาย ๆ'], ['Neon Party', 124, 'star', 'กำลังสนุก'], ['Blue Groove', 118, 'q', 'เท่ โยกเพลิน'], ['Turbo Paws', 136, 'bass', 'เร็ว มันส์']];
     app.append(header('เลือกเพลง', 'home'), el('main', { class: 'songs' }, [
+      button('🌐 เล่นออนไลน์คนละเครื่อง (สร้างห้อง / เข้าห้อง)', () => go('room'), 'blue big'),
       el('h2', { class: 'ribbon' }, '★ เลือกเกม แล้วแตะเพลง ★'),
       el('div', { class: 'modes' }, [['dance', '💃', 'เต้นตามโค้ช', 'ทำท่าตามหุ่นเส้นเรืองแสง'], ['touch', '🎯', 'AR แตะเป้า', 'ใช้มือ เท้า เอว แตะเป้าบนภาพกล้อง']].map(([id, icon, name, note]) =>
         el('button', { type: 'button', class: 'mode', 'data-mode': id, 'aria-pressed': String(session.mode === id), onclick: (e) => {
@@ -174,13 +178,21 @@ const SCREENS = {
   // Never a dead end: once the camera is on the player may start at any time,
   // and without a camera they can still dance along with the coach.
   calibrate({ app }) {
-    let dead = false, goodSince = 0, fullSince = 0, passed = false;
+    let dead = false, goodSince = 0, fullSince = 0, passed = false, off = null;
+    const room = session.online;
     session.noCam = false;
     const stage = el('div', { class: 'camwrap' });
     const skel = el('canvas', { class: 'skel' });
     const status = el('p', { class: 'status', role: 'status' }, 'กดปุ่มเปิดกล้อง แล้วกด “อนุญาต”');
-    const next = button('▶ เริ่มเต้นเลย', () => { session.upperOnly = !passed; go('play'); }, 'gold big', { hidden: '' });
-    const noCam = button('🕺 เต้นตามโค้ช (ไม่ใช้กล้อง ไม่มีคะแนน)', () => { session.noCam = true; camera.stop(); go('play'); }, 'blue', session.mode === 'touch' ? { hidden: '' } : {});
+    const waiting = el('p', { class: 'status' });
+    const next = button(room ? '✅ พร้อมแล้ว' : '▶ เริ่มเต้นเลย', () => {
+      session.upperOnly = !passed;
+      if (!room) { go('play'); return; }
+      // this tap is what lets the phone play sound when everyone is ready
+      session.music?.destroy(); session.music = createBeat(session.song.bpm); session.music.unlock(); sfx.unlock();
+      next.disabled = true; room.ready();
+    }, 'gold big', { hidden: '' });
+    const noCam = button('🕺 เต้นตามโค้ช (ไม่ใช้กล้อง ไม่มีคะแนน)', () => { session.noCam = true; camera.stop(); go('play'); }, 'blue', session.mode === 'touch' || session.online ? { hidden: '' } : {});
     const open = button('📷 เปิดกล้อง', async () => {
       open.disabled = true; status.textContent = 'กำลังเปิดกล้องและโหลดระบบตรวจจับ… (ครั้งแรกอาจนานหน่อย)';
       try {
@@ -216,23 +228,38 @@ const SCREENS = {
       }
     }, 'pink big');
     // later turns: permission was already given, so open straight away
-    if (camera.isOn() || session.match.turn > 0) queueMicrotask(() => open.click());
-    const many = session.match.players.length > 1;
-    app.append(header('เปิดกล้อง', 'song'), el('main', { class: 'calib' }, [
+    if (camera.isOn() || session.match?.turn > 0 || room?.state.round > 1) queueMicrotask(() => open.click());
+    const many = session.match?.players.length > 1;
+    app.append(header('เปิดกล้อง', room ? 'home' : 'song'), el('main', { class: 'calib' }, [
       stage,
       el('section', {}, [many ? el('h2', { class: 'ribbon' }, `🎤 ตาของ ${session.match.current.name} (${session.match.turn + 1}/${session.match.players.length})`) : null, status, open, next, noCam,
+        room ? waiting : null,
+        room?.isHost ? button('เริ่มเลย ไม่ต้องรอ', () => { if (next.disabled) room.force(); else waiting.textContent = 'กด “พร้อมแล้ว” ของตัวเองก่อน'; }, 'blue') : null,
         el('ul', { class: 'note' }, [
           el('li', {}, 'วางเครื่องให้นิ่ง ถอยออกประมาณ 2–3 เมตร'),
           el('li', {}, '🔒 ภาพจากกล้องประมวลผลในเครื่องนี้ ไม่ถูกบันทึกหรือส่งออก'),
         ])]),
     ]));
     stage.append(dancerImg(state().character, 'waiting'), skel);
-    return () => { dead = true; camera.onFrame(null); camera.onLost(null); };
+    if (room) {
+      const watch = () => {
+        if (dead) return;
+        if (room.error) { go('room'); return; }
+        const s = room.state;
+        if (s.phase === 'playing' && next.disabled) { go('play'); return; }
+        if (s.phase === 'playing') waiting.textContent = 'เพื่อนเริ่มเต้นกันแล้ว กด “พร้อมแล้ว” ไม่ทันรอบนี้';
+        else if (s.phase !== 'ready') { go('room'); return; }
+        else waiting.textContent = s.players.filter((p) => !p.gone).map((p) => `${p.ready ? '✅' : '⏳'} ${p.name}`).join('   ');
+      };
+      off = room.on(watch); queueMicrotask(watch);
+    }
+    return () => { dead = true; off?.(); camera.onFrame(null); camera.onLost(null); };
   },
 
   play: (ctx) => playScreen(ctx, header),
   result: (ctx) => resultScreen(ctx, header),
   podium: (ctx) => podiumScreen(ctx, header),
+  room: (ctx) => roomScreen(ctx, header),
 
   settings({ app }) {
     const s = state().settings;
@@ -255,3 +282,7 @@ const SCREENS = {
 
 document.body.classList.toggle('reduce', state().settings.reduceMotion);
 go('home');
+// an invite link (?room=12345) opens the join form with the code filled in
+const invited = new URLSearchParams(location.search).get('room');
+if (/^\d{5}$/.test(invited || '')) { session.invite = invited; go('room'); }
+window.addEventListener('pagehide', () => leaveRoom(session));
