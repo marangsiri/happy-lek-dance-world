@@ -2,6 +2,7 @@
 // everyone; guests send small requests. Only nicknames and scores travel: never pictures or sound.
 // No DOM and no network here: the transport is passed in (see peer.js).
 import { DIFFICULTY } from '../dance/timeline.js';
+import { PICKS } from '../music/picks.js';
 
 export const MAX_DEVICES = 4;
 export const SONGS = [['Sunny Steps', 112], ['Neon Party', 124], ['Blue Groove', 118], ['Turbo Paws', 136], ['Fiesta Latina', 126], ['Mambo Paws', 134]];
@@ -13,10 +14,11 @@ const num = (v, max) => (Number.isFinite(v) ? Math.max(0, Math.min(max, Math.rou
 export const cleanName = (v, fallback = 'ผู้เล่น') => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 14) || fallback;
 export const cleanSummary = (s) => ({ valid: s?.valid === true, percent: num(s?.percent, 100), points: num(s?.points, 1e6), stars: num(s?.stars, 5), maxCombo: num(s?.maxCombo, 9999) });
 export function cleanSetup(s) {
-  const song = SONGS.find(([name]) => name === s?.song) || SONGS[0];
+  const pick = PICKS.find((p) => p.name === s?.song);
+  const song = pick ? [pick.name, pick.bpm] : SONGS.find(([name]) => name === s?.song) || SONGS[0];
   return { song: song[0], bpm: song[1], mode: s?.mode === 'touch' ? 'touch' : 'dance',
     difficulty: Object.hasOwn(DIFFICULTY, s?.difficulty) ? s.difficulty : 'easy',
-    length: [30, 60, 90].includes(s?.length) ? s.length : 30, seed: num(s?.seed, 2 ** 31) };
+    length: [30, 60, 90].includes(s?.length) ? s.length : 30, upper: s?.upper === true, seed: num(s?.seed, 2 ** 31) };
 }
 
 export function createRoom({ transport, isHost, name, now = () => Date.now(), timer = true }) {
