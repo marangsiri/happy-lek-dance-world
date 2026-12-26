@@ -3,7 +3,7 @@ import { NEUTRAL, LEG_FEATURES } from './moves.js';
 
 export const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 
-const SCALE = { crouch: 0.1, jump: 0.07, hands: 0.6 };
+const SCALE = { crouch: 0.1, jump: 0.07, hands: 0.6, hipX: 0.1, headX: 0.09 };
 const LEG_DEG = { thL: 20, shL: 20, thR: 20, shR: 20 }; // legs move less than arms // one "error unit"; angles: 30 degrees
 const TOL = 0.55;          // error units still counted as perfect
 export const EARLY = 0.45; // timing window, seconds
@@ -14,7 +14,7 @@ function diff(k, a, b) {
   if (k in SCALE) {
     // wrist gap only matters up to "clearly apart"; extra height/depth is never punished
     if (k === 'hands') return b >= 2.5 ? Math.max(0, 2.5 - a) / SCALE.hands : Math.abs(a - b) / SCALE.hands;
-    if (b > 0) return Math.max(0, b - a) / SCALE[k];
+    if (b !== 0) return Math.max(0, (b - a) * Math.sign(b)) / SCALE[k]; // going further is never punished
     return Math.abs(a - b) / SCALE[k];
   }
   let d = Math.abs(a - b) % 360;

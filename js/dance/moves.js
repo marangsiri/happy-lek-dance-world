@@ -8,6 +8,7 @@ export const NEUTRAL = Object.freeze({
   uaL: 10, faL: 10, uaR: 10, faR: 10,   // upper arm / forearm
   thL: 4, shL: 3, thR: 4, shR: 3,       // thigh / shin
   crouch: 0, jump: 0, hands: 1.6,       // crouch, hip rise (torso lengths), wrist gap (shoulder widths)
+  hipX: 0, headX: 0,                    // hips / head pushed to the player's left (+) or right (-), in torso lengths
 });
 
 const P = (o = {}) => ({ ...NEUTRAL, ...o });
@@ -35,12 +36,20 @@ export const MOVES = [
     keys: [P({ uaL: 90, faL: 180, uaR: 90, faR: 180 })] },
   { id: 'clap', level: 1, th: 'ปรบมือ', en: 'Clap', icon: '👏', side: 'LR', use: [...ARM, 'hands'],
     keys: [clapOpen, clapShut, clapOpen, clapShut] },
-  { id: 'stepL', level: 2, th: 'ก้าวซ้าย', en: 'Step Left', icon: '⬅️', side: 'L', legs: true, use: ['thL', 'shL', 'uaL', 'uaR'], main: ['thL', 'shL'],
+  { id: 'stepL', level: 1, th: 'ก้าวซ้าย', en: 'Step Left', icon: '⬅️', side: 'L', legs: true, use: ['thL', 'shL', 'uaL', 'uaR'], main: ['thL', 'shL'],
     keys: [P({ thL: 32, shL: 30, uaL: 50, faL: 60, uaR: 30, faR: 30 })] },
-  { id: 'stepR', level: 2, th: 'ก้าวขวา', en: 'Step Right', icon: '➡️', side: 'R', legs: true, use: ['thR', 'shR', 'uaL', 'uaR'], main: ['thR', 'shR'],
+  { id: 'stepR', level: 1, th: 'ก้าวขวา', en: 'Step Right', icon: '➡️', side: 'R', legs: true, use: ['thR', 'shR', 'uaL', 'uaR'], main: ['thR', 'shR'],
     keys: [P({ thR: 32, shR: 30, uaR: 50, faR: 60, uaL: 30, faL: 30 })] },
-  { id: 'squat', level: 2, th: 'ย่อตัว', en: 'Squat', icon: '⬇️', side: 'LR', legs: true, use: ['crouch', 'thL', 'thR'], main: ['crouch'],
+  { id: 'squat', level: 1, th: 'ย่อตัว', en: 'Squat', icon: '⬇️', side: 'LR', legs: true, use: ['crouch', 'thL', 'thR'], main: ['crouch'],
     keys: [P({ crouch: 0.3, thL: 32, shL: -6, thR: 32, shR: -6, uaL: 55, faL: -30, uaR: 55, faR: -30 })] },
+  { id: 'headL', level: 1, th: 'เอียงหัวซ้าย', en: 'Head Left', icon: '↩️', side: 'L', use: ['headX'],
+    keys: [P({ headX: 0.26, uaL: 40, faL: -50, uaR: 40, faR: -50 })] },
+  { id: 'headR', level: 1, th: 'เอียงหัวขวา', en: 'Head Right', icon: '↪️', side: 'R', use: ['headX'],
+    keys: [P({ headX: -0.26, uaL: 40, faL: -50, uaR: 40, faR: -50 })] },
+  { id: 'hipL', level: 1, th: 'โยกเอวซ้าย', en: 'Hips Left', icon: '💃', side: 'L', legs: true, use: ['hipX'],
+    keys: [P({ hipX: 0.3, uaL: 45, faL: -50, uaR: 45, faR: -50 })] },
+  { id: 'hipR', level: 1, th: 'โยกเอวขวา', en: 'Hips Right', icon: '💃', side: 'R', legs: true, use: ['hipX'],
+    keys: [P({ hipX: -0.3, uaL: 45, faL: -50, uaR: 45, faR: -50 })] },
   { id: 'jump', level: 3, th: 'กระโดด', en: 'Jump', icon: '⬆️', side: 'LR', legs: true, use: ['jump'],
     keys: [P({ jump: 0.22, uaL: 140, faL: 150, uaR: 140, faR: 150 })] },
   { id: 'kickL', level: 3, th: 'แตะขาซ้ายออกข้าง', en: 'Side Kick Left', icon: '🦵', side: 'L', legs: true, use: ['thL', 'shL', 'uaL', 'uaR'], main: ['thL', 'shL'],
@@ -59,7 +68,7 @@ export const LEG_FEATURES = [...LEG, 'crouch', 'jump'];
 
 export function mirrorPose(p) {
   return { ...p, uaL: p.uaR, faL: p.faR, uaR: p.uaL, faR: p.faL,
-    thL: p.thR, shL: p.shR, thR: p.thL, shR: p.shL, sway: -(p.sway || 0) };
+    thL: p.thR, shL: p.shR, thR: p.thL, shR: p.shL, sway: -(p.sway || 0), hipX: -(p.hipX || 0), headX: -(p.headX || 0) };
 }
 
 export function lerpPose(a, b, t) {

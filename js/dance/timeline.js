@@ -13,9 +13,9 @@ export function rng(seed) { // mulberry32
 }
 
 export const DIFFICULTY = {
-  easy:   { th: 'ง่าย',   levels: [1],       beats: 4, minGap: 1.8 },
-  normal: { th: 'ปานกลาง', levels: [1, 2],   beats: 2, minGap: 1.2 },
-  hard:   { th: 'ยาก',    levels: [1, 2, 3], beats: 2, minGap: 0.85 },
+  easy:   { th: 'ง่าย',   levels: [1],       beats: 2, minGap: 0.85 },
+  normal: { th: 'ปานกลาง', levels: [1, 2],   beats: 2, minGap: 0.85 },
+  hard:   { th: 'ยาก',    levels: [1, 2, 3], beats: 2, minGap: 0.75 },
 };
 
 export function makeConfig(o) {
