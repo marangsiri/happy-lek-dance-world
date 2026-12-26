@@ -18,8 +18,26 @@ export function played(name, game, song) {
   fetch(URL_, { method: 'POST', mode: 'no-cors', keepalive: true, body: JSON.stringify({ name, game, song, device: device() }) }).catch(() => {});
 }
 
-/** { today: { people, plays }, all: { people, plays } } or null */
+/** { today: { people, plays }, all: { people, plays }, online } or null */
 export async function counts() {
   if (!on) return null;
-  try { const r = await (await fetch(URL_)).json(); return r.ok ? r : null; } catch { return null; }
+  try {
+    const r = await (await fetch(URL_)).json();
+    return r.ok ? r : null;
+  } catch { return null; }
+}
+
+// "Who is online": a small signal while the game is open. Only started once the script says it
+// understands it (an older script would write every signal into the sheet as a game).
+export async function watch(status) {
+  const first = await counts();
+  if (!first || first.online === undefined) return;
+  const send = (gone) => {
+    const s = status();
+    fetch(URL_, { method: 'POST', mode: 'no-cors', keepalive: true, body: JSON.stringify({ kind: 'ping', name: s.name, doing: s.doing, gone, device: device() }) }).catch(() => {});
+  };
+  send(false);
+  setInterval(() => { if (!document.hidden) send(false); }, 40000);
+  document.addEventListener('visibilitychange', () => send(document.hidden));
+  addEventListener('pagehide', () => send(true));
 }

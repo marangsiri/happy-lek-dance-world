@@ -18,6 +18,10 @@ const app = $('#app');
 const session = { song: null, difficulty: 'easy', mode: 'dance', length: 30, upperOnly: false, noCam: false, result: null, names: ['', '', '', ''], count: 1, match: null,
   online: null, music: null, nick: '', invite: '', roomSetup: null, playedRound: 0 };
 const CAMERA_SCREENS = ['calibrate', 'play'];
+playlog.watch(() => ({
+  name: session.online ? session.nick : session.match?.current?.name || session.names[0],
+  doing: app.className === 'screen-play' ? `กำลังเล่น ${session.song?.name || ''}` : ['screen-result', 'screen-podium'].includes(app.className) ? 'ดูผลคะแนน' : 'กำลังเลือกเพลง',
+}));
 let cleanup = null;
 
 export function go(name) {
@@ -162,7 +166,7 @@ const SCREENS = {
     ]);
     // how many have come to play; names are never shown here
     const visitors = el('p', { class: 'note', hidden: '' });
-    playlog.counts().then((c) => { if (c) { visitors.textContent = `👥 วันนี้มีผู้เข้ามาเล่น ${c.today.people} คน · ทั้งหมด ${c.all.people} คน`; visitors.hidden = false; } });
+    playlog.counts().then((c) => { if (c) { visitors.textContent = `${c.online ? `🟢 ออนไลน์ ${c.online} คน · ` : ''}👥 วันนี้มีผู้เข้ามาเล่น ${c.today.people} คน · ทั้งหมด ${c.all.people} คน`; visitors.hidden = false; } });
     app.append(header('เลือกเพลง', 'home'), el('main', { class: 'songs' }, [
       visitors,
       playlog.on ? el('p', { class: 'note' }, '📝 เกมบันทึกชื่อเล่น เวลา และเพลงที่เล่นให้คุณครู ไม่บันทึกภาพหรือเสียง') : null,
