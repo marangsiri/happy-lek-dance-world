@@ -41,7 +41,8 @@ export function createBeat(bpm, name) {
     s.connect(f); f.connect(env(t, peak, dur)); s.start(t); s.stop(t + dur);
   };
   const bass = [65.4, 65.4, 87.3, 98]; const lead = [523, 659, 784, 659, 587, 698, 880, 698];
-  let t0 = 0, next = 0, timer = null, isPlaying = false, turn = 0;
+  let t0 = 0, next = 0, timer = null, isPlaying = false;
+  let heard = 0, heardAt = 0; // last audio time seen, and when (page clock, seconds)
   // one eighth note of the Latin groove; two bars make the clave pattern
   const CHORDS = [[220, 262, 330], [294, 349, 440], [330, 415, 494], [330, 415, 494]]; // Am Dm E E
   function salsa(t, n) {
@@ -69,22 +70,36 @@ export function createBeat(bpm, name) {
       next++;
     }
   }
+  // The game follows the sound. If the sound stalls (blocked, no speaker, a phone call) it carries on
+  // with the page clock instead of freezing, and lines the music up again when the sound returns.
+  function time() {
+    if (!t0) return 0;
+    const audio = ctx.currentTime, page = performance.now() / 1000;
+    const stall = isPlaying && page - heardAt > 0.5 ? page - heardAt : 0;
+    if (audio !== heard) {
+      if (stall) { t0 -= stall - (audio - heard); next = Math.max(next, Math.ceil((audio - t0) / (beat / 2))); }
+      heard = audio; heardAt = page;
+      return audio - t0;
+    }
+    return audio - t0 + stall;
+  }
+  const mark = () => { heard = ctx.currentTime; heardAt = performance.now() / 1000; };
   return {
     unlock() { ctx.resume().catch(() => {}); }, // call from a tap; the song starts later
-    async play() {
-      const mine = ++turn;
-      await ctx.resume();
-      if (mine !== turn) return;
+    play() {
+      ctx.resume().catch(() => {}); // never waited for: a blocked browser may not answer
       clearInterval(timer);
       if (!t0) t0 = ctx.currentTime + 0.1;
+      if (!isPlaying) mark();
       isPlaying = true; schedule(); timer = setInterval(schedule, 60);
     },
-    pause() { turn++; isPlaying = false; clearInterval(timer); ctx.suspend(); },
-    now() { return t0 ? ctx.currentTime - t0 : 0; },
-    timeAt(perf) { return this.now() - (performance.now() - perf) / 1000; },
-    playing() { return isPlaying && ctx.state === 'running'; },
+    pause() { const at = time(); isPlaying = false; clearInterval(timer); if (t0) t0 = ctx.currentTime - at; ctx.suspend(); },
+    now: time,
+    timeAt(perf) { return time() - (performance.now() - perf) / 1000; },
+    playing() { return isPlaying; },            // the game runs, with or without sound
+    audible() { return ctx.state === 'running'; },
     ended() { return false; },
-    destroy() { turn++; isPlaying = false; clearInterval(timer); ctx.close().catch(() => {}); },
+    destroy() { isPlaying = false; clearInterval(timer); ctx.close().catch(() => {}); },
   };
 }
 
@@ -92,10 +107,12 @@ let apiPromise = null;
 function api() {
   apiPromise ||= new Promise((resolve, reject) => {
     if (window.YT?.Player) return resolve(window.YT);
-    window.onYouTubeIframeAPIReady = () => resolve(window.YT);
+    // a school network or ad blocker can stop the second half of YouTube's script without an error
+    const limit = setTimeout(() => { apiPromise = null; reject(new Error('โหลด YouTube ไม่ได้ เน็ตหรือตัวบล็อกโฆษณาอาจกั้นอยู่')); }, 15000);
+    window.onYouTubeIframeAPIReady = () => { clearTimeout(limit); resolve(window.YT); };
     const s = document.createElement('script');
     s.src = 'https://www.youtube.com/iframe_api';
-    s.onerror = () => { apiPromise = null; reject(new Error('โหลด YouTube ไม่ได้ ตรวจอินเทอร์เน็ต')); };
+    s.onerror = () => { clearTimeout(limit); apiPromise = null; reject(new Error('โหลด YouTube ไม่ได้ ตรวจอินเทอร์เน็ต')); };
     document.head.appendChild(s);
   });
   return apiPromise;
