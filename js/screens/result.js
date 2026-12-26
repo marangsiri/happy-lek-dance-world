@@ -1,5 +1,6 @@
 import { el, button, confetti, dancerImg } from '../ui.js';
 import { state, claimReward, levelFor } from '../economy/store.js';
+import * as sfx from '../music/sfx.js';
 
 export function resultScreen({ app, session, go }, header) {
   const r = session.result;
@@ -27,22 +28,32 @@ export function resultScreen({ app, session, go }, header) {
   const lv = levelFor(state().xp);
   const title = !s.valid ? 'ยังเก็บข้อมูลได้ไม่พอ' : s.stars === 5 ? 'DANCE SUPERSTAR!' : win ? 'AWESOME!' : s.stars ? 'GOOD JOB!' : 'KEEP GOING!';
 
-  app.append(header('ผลการเต้น'), el('main', { class: 'result' }, [
-    el('section', {}, [viewer, win ? el('img', { src: 'assets/rewards/chest.webp', class: 'prize', alt: '' }) : null]),
+  const cup = !s.valid ? null : s.stars >= 4 ? ['trophy', 'ถ้วยแชมป์'] : s.stars === 3 ? ['medal', 'เหรียญคนเก่ง'] : s.stars ? ['gift', 'รางวัลความพยายาม'] : null;
+  const board = el('main', { class: 'result' }, [
+    el('section', {}, [viewer, cup ? el('figure', { class: 'cup' }, [el('img', { src: `assets/rewards/${cup[0]}.webp`, alt: '' }), el('figcaption', {}, cup[1])]) : null]),
     el('section', {}, [
       el('h2', { class: 'bigword' }, title),
       el('div', { class: 'bigstars', 'aria-label': `${s.stars} ดาว` }, [1, 2, 3, 4, 5].map((i) => el('img', { src: 'assets/rewards/star-gold.webp', alt: '', class: i <= s.stars ? 'on' : '', style: `animation-delay:${i * 0.15}s` }))),
       s.valid ? null : el('p', { class: 'error' }, s.played < 0.6 ? 'จบเพลงก่อนกำหนด ต้องเต้นอย่างน้อย 60% ของรอบจึงจะได้ดาวและรางวัล' : `กล้องเห็นตัวเพียง ${Math.round(s.tracked * 100)}% ของรอบ (ต้อง 60%) รอบนี้จึงยังไม่ได้ดาวและรางวัล`),
       el('div', { class: 'stats' }, [
         stat('คะแนนรวม', s.points.toLocaleString()), stat('เปอร์เซ็นต์', `${s.percent}%`),
-        stat('Pose Accuracy', `${s.accuracy}%`), stat('Timing', `${s.timing}%`),
+        stat(r.touch ? 'แตะโดน' : 'Pose Accuracy', `${s.accuracy}%`), stat('Timing', `${s.timing}%`),
         stat('Highest Combo', s.maxCombo), stat('Personal Best', `${reward.best}%${reward.newBest ? ' 🎉 ใหม่' : ''}`),
         stat('XP', `+${reward.xp} (Lv.${lv.level})`), stat('Dance Coins', `+${reward.dc} DC`),
       ]),
       reward.bonuses.length ? el('p', {}, reward.bonuses.join(' · ')) : null,
       actions(),
     ]),
-  ]));
-  if (win) confetti(app, 90);
-  return null;
+  ]);
+
+  // the big announcement: drum roll first, then the result with its sound
+  const wait = el('main', { class: 'announce', role: 'status' }, [el('img', { src: 'assets/rewards/trophy.webp', alt: '' }), el('h2', { class: 'bigword' }, 'ขอประกาศผล…')]);
+  app.append(header('ผลการเต้น'), wait);
+  sfx.play('drumroll');
+  const timer = setTimeout(() => {
+    wait.replaceWith(board);
+    sfx.play(win ? 'fanfare' : 'cheer');
+    if (s.stars) confetti(app, win ? 140 : 50);
+  }, 1900);
+  return () => clearTimeout(timer);
 }
