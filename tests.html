@@ -9,6 +9,7 @@ import { buildTimeline, makeConfig } from './js/dance/timeline.js';
 import { createExtractor, bodyCheck } from './js/pose/features.js';
 import { parseVideoId } from './js/music/player.js';
 import { claimReward, state } from './js/economy/store.js';
+import { createMatch } from './js/economy/match.js';
 import { buildTargets, createTouchGame, summarizeTouch, LEAD, WINDOW } from './js/dance/targets.js';
 
 const log = []; let fail = 0, pass = 0;
@@ -194,6 +195,18 @@ saved === null ? localStorage.removeItem('hlDance.v1') : localStorage.setItem('h
 const easyMoves = MOVES.filter((m) => m.level === 1);
 ok(['headL', 'headR', 'hipL', 'hipR', 'stepL', 'stepR', 'squat'].every((id) => easyMoves.some((m) => m.id === id)), 'easy mode dances with head, hips and legs too');
 ok(accuracy(feat(MOVE_BY_ID.headL.keys[0]), MOVE_BY_ID.headR.keys[0], ['headX']) < 0.05 && accuracy(feat(MOVE_BY_ID.hipL.keys[0]), MOVE_BY_ID.hipR.keys[0], ['hipX']) < 0.05, 'head / hips to the wrong side score zero');
+
+{
+  const m = createMatch(['ก', '', 'ค', 'ง', 'จ'], 9);
+  ok(m.players.length === 4 && m.players[1].name === 'ผู้เล่น 2', 'at most 4 players; empty name gets a default');
+  const sum = (percent, valid = true) => ({ percent, valid, points: percent * 10 });
+  m.record(sum(50)); m.record(sum(80)); ok(!m.done && m.current.name === 'ค', 'turns go in order');
+  m.record(sum(80)); m.record(sum(99, false));
+  const r = m.ranking();
+  ok(m.done && r.map((p) => p.place).join() === '1,1,3,4', 'ties share a place; an unjudged round ranks last', r.map((p) => `${p.name}:${p.place}`).join(' '));
+  const c = { seed: 9, bpm: 120, difficulty: 'easy', length: 30 };
+  ok(JSON.stringify(buildTargets(makeConfig(c)).specs) === JSON.stringify(buildTargets(makeConfig(c)).specs), 'every player gets the same targets');
+}
 
 document.querySelector('#log').textContent = log.join('\n');
 document.querySelector('#sum').textContent = `${pass} passed, ${fail} failed`;
