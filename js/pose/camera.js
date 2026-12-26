@@ -4,7 +4,7 @@ const VERSION = '0.10.14';
 const CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}`;
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 
-let landmarker = null, stream = null, video = null, token = 0, running = false, listener = null, lastRun = 0, lastTs = 0, lost = null, errors = 0;
+let landmarker = null, stream = null, video = null, token = 0, running = false, listener = null, lastRun = 0, cost = 0, slow = 0, cpuOnly = false, lastTs = 0, lost = null, errors = 0;
 
 async function loadModel() {
   if (landmarker) return landmarker;
@@ -12,8 +12,16 @@ async function loadModel() {
   const files = await vision.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
   const make = (delegate) => vision.PoseLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numPoses: 1 });
-  try { landmarker = await make('GPU'); } catch { landmarker = await make('CPU'); }
+  try { landmarker = await make(cpuOnly ? 'CPU' : 'GPU'); } catch { landmarker = await make('CPU'); }
   return landmarker;
+}
+
+// Some computers accept the GPU and then run it in software, taking over half a second a frame:
+// change to the CPU engine once, keeping the old one if the new one will not load.
+function useCPU() {
+  const old = landmarker;
+  cpuOnly = true; landmarker = null;
+  loadModel().then(() => old.close(), () => { landmarker = old; });
 }
 
 export function stop() {
@@ -60,16 +68,21 @@ function loop(mine) {
   const step = (now, meta) => {
     if (!running || mine !== token || !video) return;
     // about 24 inferences per second at most; late frames are skipped, never queued
-    if (video.readyState >= 2 && now - lastRun >= 40) {
-      lastRun = now;
+    // on a slow computer, always leave a gap for drawing the game
+    if (landmarker && video.readyState >= 2 && performance.now() - lastRun >= Math.max(40 - cost, Math.min(cost, 80))) {
       const captured = meta?.captureTime ?? meta?.expectedDisplayTime ?? now;
       const ts = Math.max(lastTs + 1, Math.round(now));
       lastTs = ts;
       try {
+        const t0 = performance.now();
         const res = landmarker.detectForVideo(video, ts);
+        lastRun = performance.now();
+        cost = lastRun - t0;
+        slow = cost > 300 ? slow + 1 : 0;
+        if (slow >= 6 && !cpuOnly) useCPU();
         errors = 0;
         listener?.(res.landmarks?.[0] || null, Math.min(captured, performance.now()));
-      } catch (err) { console.warn('pose', err); if (++errors > 30) { landmarker = null; lose(); return; } }
+      } catch (err) { console.warn('pose', err); lastRun = performance.now(); if (++errors > 30) { landmarker = null; lose(); return; } }
     }
     schedule();
   };

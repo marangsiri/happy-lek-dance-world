@@ -9,7 +9,8 @@ export function createExtractor() {
   let homeX = null, xs = [];     // where the player stands, so walking left and right can be measured
   const median = (k) => [...samples].map((s) => s[k]).sort((a, b) => a - b)[samples.length >> 1];
 
-  function extract(lm, aspect) {
+  // settling: the countdown, while the player may still be walking back to the dancing spot
+  function extract(lm, aspect, settling = false) {
     if (!lm || !ok(lm, 11, 12, 23, 24)) return null;
     // normalised x and y have different scales: correct by the video aspect ratio first
     const P = (i) => ({ x: lm[i].x * aspect, y: lm[i].y });
@@ -29,7 +30,10 @@ export function createExtractor() {
       hands: ok(lm, 15, 16) ? Math.hypot(P(15).x - P(16).x, P(15).y - P(16).y) / shoulders : null,
       crouch: null, jump: null, hipX: null, headX: null, moveX: null,
     };
-    if (xs.length < 20) { xs.push(hip.x); homeX = [...xs].sort((a, b) => a - b)[xs.length >> 1]; }
+    if (settling || xs.length < 20) {
+      xs.push(hip.x); if (xs.length > 20) xs.shift();
+      homeX = [...xs].sort((a, b) => a - b)[xs.length >> 1];
+    }
     f.moveX = (hip.x - homeX) / torso; // + = towards the player's left (image right)
     if (Math.abs(f.moveX) < 0.2) homeX += (hip.x - homeX) * 0.01; // follow slow drift only
     if (ok(lm, 0)) f.headX = (P(0).x - sh.x) / torso;
