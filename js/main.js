@@ -138,11 +138,12 @@ const SCREENS = {
         fields,
       ]);
     };
-    const built = [['Sunny Steps', 112, 'mint', 'สบาย ๆ'], ['Neon Party', 124, 'star', 'กำลังสนุก'], ['Blue Groove', 118, 'q', 'เท่ โยกเพลิน'], ['Turbo Paws', 136, 'bass', 'เร็ว มันส์']];
+    const built = [['Sunny Steps', 112, 'mint', 'สบาย ๆ'], ['Neon Party', 124, 'star', 'กำลังสนุก'], ['Blue Groove', 118, 'q', 'เท่ โยกเพลิน'], ['Turbo Paws', 136, 'bass', 'เร็ว มันส์'],
+      ['Fiesta Latina', 126, 'mint', '💃 ลาตินสนุก'], ['Mambo Paws', 134, 'q', '🎺 ลาตินมันส์']];
     app.append(header('เลือกเพลง', 'home'), el('main', { class: 'songs' }, [
       button('🌐 เล่นออนไลน์คนละเครื่อง (สร้างห้อง / เข้าห้อง)', () => go('room'), 'blue big'),
       el('h2', { class: 'ribbon' }, '★ เลือกเกม แล้วแตะเพลง ★'),
-      el('div', { class: 'modes' }, [['dance', '💃', 'เต้นตามโค้ช', 'ทำท่าตามหุ่นเส้นเรืองแสง'], ['touch', '🎯', 'AR แตะเป้า', 'ใช้มือ เท้า เอว แตะเป้าบนภาพกล้อง']].map(([id, icon, name, note]) =>
+      el('div', { class: 'modes' }, [['dance', '💃', 'เต้นตามโค้ช', 'ทำท่าตามหุ่นเส้นเรืองแสง'], ['touch', '🥊', 'AR ต่อยบล็อก', 'บล็อกพุ่งเข้าหา ต่อย ก้าว กระโดด ย่อ ตามจังหวะ']].map(([id, icon, name, note]) =>
         el('button', { type: 'button', class: 'mode', 'data-mode': id, 'aria-pressed': String(session.mode === id), onclick: (e) => {
           session.mode = id;
           for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
@@ -189,15 +190,17 @@ const SCREENS = {
       session.upperOnly = !passed;
       if (!room) { go('play'); return; }
       // this tap is what lets the phone play sound when everyone is ready
-      session.music?.destroy(); session.music = createBeat(session.song.bpm); session.music.unlock(); sfx.unlock();
+      session.music?.destroy(); session.music = createBeat(session.song.bpm, session.song.name); session.music.unlock(); sfx.unlock();
       next.disabled = true; room.ready();
+      if (room.state.phase === 'playing') go('play'); // the others have started: jump in now
     }, 'gold big', { hidden: '' });
+    const skip = button('🚫 กล้องใช้ไม่ได้ ข้ามรอบนี้', () => { session.skippedRound = room.state.round; camera.stop(); room.skip(); go('room'); }, 'ghost', room ? {} : { hidden: '' });
     const noCam = button('🕺 เต้นตามโค้ช (ไม่ใช้กล้อง ไม่มีคะแนน)', () => { session.noCam = true; camera.stop(); go('play'); }, 'blue', session.mode === 'touch' || session.online ? { hidden: '' } : {});
     const open = button('📷 เปิดกล้อง', async () => {
       open.disabled = true; status.textContent = 'กำลังเปิดกล้องและโหลดระบบตรวจจับ… (ครั้งแรกอาจนานหน่อย)';
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('เบราว์เซอร์นี้เปิดกล้องไม่ได้ ให้เปิดลิงก์ใน Safari หรือ Chrome');
-        camera.onLost(() => { if (!dead) { status.textContent = 'กล้องหยุดทำงาน กดเปิดใหม่'; next.hidden = true; open.hidden = false; open.disabled = false; } });
+        camera.onLost(() => { if (!dead) { status.textContent = 'กล้องหยุดทำงาน กดเปิดใหม่'; next.hidden = true; next.disabled = false; open.hidden = false; open.disabled = false; } });
         const v = await camera.start();
         if (dead) return;
         stage.prepend(v); v.play().catch(() => {}); open.hidden = true; next.hidden = false;
@@ -210,8 +213,8 @@ const SCREENS = {
           passed ||= !!(fullSince && now - fullSince > 1200);
           const half = goodSince && now - goodSince > 1500;
           if (session.mode === 'touch') {
-            status.textContent = passed ? '✅ เห็นเต็มตัวแล้ว เป้ามือ เอว เท้า มาครบ กดเริ่มได้เลย'
-              : half ? '🟡 เห็นครึ่งตัว เล่นได้ (เป้ามือกับเอว) อยากใช้เท้าให้ถอยจนเห็นข้อเท้า'
+            status.textContent = passed ? '✅ เห็นเต็มตัวแล้ว กดเริ่มได้เลย'
+              : half ? '🟡 เห็นถึงสะโพกแล้ว เล่นได้ (ถอยจนเห็นเท้าจะสนุกกว่า)'
               : lm ? '↔ ถอยออกอีกนิดให้เห็นสะโพก' : '🔍 ยังไม่เห็นตัว ยืนหน้ากล้องในที่สว่าง';
             return;
           }
@@ -232,7 +235,7 @@ const SCREENS = {
     const many = session.match?.players.length > 1;
     app.append(header('เปิดกล้อง', room ? 'home' : 'song'), el('main', { class: 'calib' }, [
       stage,
-      el('section', {}, [many ? el('h2', { class: 'ribbon' }, `🎤 ตาของ ${session.match.current.name} (${session.match.turn + 1}/${session.match.players.length})`) : null, status, open, next, noCam,
+      el('section', {}, [many ? el('h2', { class: 'ribbon' }, `🎤 ตาของ ${session.match.current.name} (${session.match.turn + 1}/${session.match.players.length})`) : null, status, open, next, noCam, skip,
         room ? waiting : null,
         room?.isHost ? button('เริ่มเลย ไม่ต้องรอ', () => { if (next.disabled) room.force(); else waiting.textContent = 'กด “พร้อมแล้ว” ของตัวเองก่อน'; }, 'blue') : null,
         el('ul', { class: 'note' }, [
@@ -247,7 +250,7 @@ const SCREENS = {
         if (room.error) { go('room'); return; }
         const s = room.state;
         if (s.phase === 'playing' && next.disabled) { go('play'); return; }
-        if (s.phase === 'playing') waiting.textContent = 'เพื่อนเริ่มเต้นกันแล้ว กด “พร้อมแล้ว” ไม่ทันรอบนี้';
+        if (s.phase === 'playing') { waiting.textContent = 'เพื่อนเริ่มเต้นแล้ว! กดปุ่มเพื่อเข้าเต้นเลย'; next.textContent = '▶ เข้าเต้นเลย'; }
         else if (s.phase !== 'ready') { go('room'); return; }
         else waiting.textContent = s.players.filter((p) => !p.gone).map((p) => `${p.ready ? '✅' : '⏳'} ${p.name}`).join('   ');
       };
