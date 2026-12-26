@@ -12,6 +12,11 @@ export function rng(seed) { // mulberry32
   };
 }
 
+function shuffle(list, rand) {
+  for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+  return list;
+}
+
 export const DIFFICULTY = {
   easy:   { th: 'ง่าย',   levels: [1],       beats: 2, minGap: 0.85 },
   normal: { th: 'ปานกลาง', levels: [1, 2],   beats: 2, minGap: 0.85 },
@@ -39,19 +44,24 @@ export function buildTimeline(cfg) {
   // 9 s lead-in: time to walk back to the dancing spot
   const first = cfg.offset + Math.ceil(9 / beat) * beat;
   const end = Math.min(first + cfg.length, cfg.hardEnd ?? Infinity);
+  // quick moves (waves, punches) change on every beat above the easy level
+  const fast = cfg.difficulty !== 'easy' && beat >= 0.4 ? beat : gap;
   const steps = [], keys = [];
-  let t = first, last = null;
+  let t = first, last = null, bag = [];
   while (t < end - 0.01) {
-    let move;
-    do { move = pool[Math.floor(rand() * pool.length)]; } while (move === last && pool.length > 1);
-    if (t + gap * (move.keys.length - 1) > end - 0.6) {
+    // every move comes out once before any repeats
+    if (!bag.length) bag = shuffle(pool.filter((m) => m !== last), rand);
+    let move = bag.pop();
+    let step_ = move.quick ? fast : gap;
+    if (t + step_ * (move.keys.length - 1) > end - 0.6) {
       move = pool.find((m) => m.keys.length === 1 && m !== last);
       if (!move || t > end - 0.6) break;
+      step_ = gap;
     }
     last = move;
-    const step = { index: steps.length, move, start: t, end: t + gap * move.keys.length };
+    const step = { index: steps.length, move, start: t, end: t + step_ * move.keys.length };
     steps.push(step);
-    move.keys.forEach((pose, i) => keys.push({ index: keys.length, step: step.index, time: t + gap * i, pose, use: move.use, main: move.main }));
+    move.keys.forEach((pose, i) => keys.push({ index: keys.length, step: step.index, time: t + step_ * i, pose, use: move.use, main: move.main }));
     t = step.end;
   }
   return { steps, keys, gap, start: first, end: t };

@@ -2,13 +2,14 @@
 // Limb angle = degrees in the frontal plane: 0 = hanging down, 90 = out to that side,
 // 180 = straight up, negative = across the body. Only the coach renderer mirrors (mirrorPose).
 
-export const RULES_VERSION = 1;
+export const RULES_VERSION = 2;
 
 export const NEUTRAL = Object.freeze({
   uaL: 10, faL: 10, uaR: 10, faR: 10,   // upper arm / forearm
   thL: 4, shL: 3, thR: 4, shR: 3,       // thigh / shin
   crouch: 0, jump: 0, hands: 1.6,       // crouch, hip rise (torso lengths), wrist gap (shoulder widths)
   hipX: 0, headX: 0,                    // hips / head pushed to the player's left (+) or right (-), in torso lengths
+  moveX: 0,                             // whole body walked from where it started: left (+) or right (-)
 });
 
 const P = (o = {}) => ({ ...NEUTRAL, ...o });
@@ -50,7 +51,7 @@ export const MOVES = [
     keys: [P({ hipX: 0.3, uaL: 45, faL: -50, uaR: 45, faR: -50 })] },
   { id: 'hipR', level: 1, th: 'โยกเอวขวา', en: 'Hips Right', icon: '💃', side: 'R', legs: true, use: ['hipX'],
     keys: [P({ hipX: -0.3, uaL: 45, faL: -50, uaR: 45, faR: -50 })] },
-  { id: 'jump', level: 3, th: 'กระโดด', en: 'Jump', icon: '⬆️', side: 'LR', legs: true, use: ['jump'],
+  { id: 'jump', level: 1, th: 'กระโดด', en: 'Jump', icon: '⬆️', side: 'LR', legs: true, use: ['jump'],
     keys: [P({ jump: 0.22, uaL: 140, faL: 150, uaR: 140, faR: 150 })] },
   { id: 'kickL', level: 3, th: 'แตะขาซ้ายออกข้าง', en: 'Side Kick Left', icon: '🦵', side: 'L', legs: true, use: ['thL', 'shL', 'uaL', 'uaR'], main: ['thL', 'shL'],
     keys: [P({ thL: 48, shL: 48, uaL: 90, faL: 90, uaR: 90, faR: 90 })] },
@@ -59,6 +60,43 @@ export const MOVES = [
   { id: 'armWave', level: 3, th: 'โบกคลื่นแขน', en: 'Arm Wave', icon: '🌊', side: 'LR', use: ARM,
     keys: [P({ uaL: 90, faL: 165, uaR: 90, faR: 20 }), P({ uaL: 90, faL: 20, uaR: 90, faR: 165 }),
            P({ uaL: 90, faL: 165, uaR: 90, faR: 20 }), P({ uaL: 90, faL: 20, uaR: 90, faR: 165 })] },
+  // walking
+  { id: 'walkL', level: 1, th: 'เดินไปทางซ้าย', en: 'Walk Left', icon: '🚶', side: 'L', legs: true, use: ['moveX'],
+    keys: [P({ moveX: 0.6, thL: 24, shL: 18, uaL: 70, faL: 110, uaR: 30, faR: -30 })] },
+  { id: 'walkR', level: 1, th: 'เดินไปทางขวา', en: 'Walk Right', icon: '🚶', side: 'R', legs: true, use: ['moveX'],
+    keys: [P({ moveX: -0.6, thR: 24, shR: 18, uaR: 70, faR: 110, uaL: 30, faL: -30 })] },
+  { id: 'walkWaveL', level: 2, th: 'เดินซ้าย โบกมือ', en: 'Walk & Wave Left', icon: '👋', side: 'L', legs: true, use: ['moveX', 'uaL', 'faL'], main: ['moveX'],
+    keys: [P({ moveX: 0.6, uaL: 135, faL: 165 })] },
+  { id: 'walkWaveR', level: 2, th: 'เดินขวา โบกมือ', en: 'Walk & Wave Right', icon: '👋', side: 'R', legs: true, use: ['moveX', 'uaR', 'faR'], main: ['moveX'],
+    keys: [P({ moveX: -0.6, uaR: 135, faR: 165 })] },
+  // jumping
+  { id: 'jack', level: 2, th: 'กระโดดตบ', en: 'Jumping Jack', icon: '🤸', side: 'LR', legs: true, use: ['jump', 'uaL', 'uaR'], main: ['jump'],
+    keys: [P({ jump: 0.22, thL: 22, shL: 22, thR: 22, shR: 22, uaL: 165, faL: 178, uaR: 165, faR: 178 })] },
+  { id: 'starJump', level: 3, th: 'กระโดดรูปดาว', en: 'Star Jump', icon: '🌟', side: 'LR', legs: true, use: ['jump', 'uaL', 'uaR', 'faL', 'faR'], main: ['jump'],
+    keys: [P({ jump: 0.25, thL: 32, shL: 32, thR: 32, shR: 32, uaL: 125, faL: 125, uaR: 125, faR: 125 })] },
+  // waving and hands; `quick` moves change pose on every beat
+  { id: 'waveL', level: 1, th: 'โบกมือซ้าย', en: 'Wave Left', icon: '👋', side: 'L', use: ARM, quick: true,
+    keys: [140, 205, 140, 205].map((fa) => P({ uaL: 130, faL: fa })) },
+  { id: 'waveR', level: 1, th: 'โบกมือขวา', en: 'Wave Right', icon: '👋', side: 'R', use: ARM, quick: true,
+    keys: [140, 205, 140, 205].map((fa) => P({ uaR: 130, faR: fa })) },
+  { id: 'waveBoth', level: 1, th: 'โบกสองมือซ้ายขวา', en: 'Sky Wave', icon: '🙌', side: 'LR', use: ARM, quick: true,
+    keys: [1, -1, 1, -1].map((d) => P({ uaL: 180 - 32 * d, faL: 180 - 32 * d, uaR: 180 + 32 * d, faR: 180 + 32 * d })) },
+  { id: 'switch', level: 1, th: 'สลับแขนขึ้น', en: 'Up and Down', icon: '🔀', side: 'LR', use: ARM, quick: true,
+    keys: [1, 0, 1, 0].map((l) => P(l ? { uaL: 165, faL: 175, uaR: 30, faR: 30 } : { uaR: 165, faR: 175, uaL: 30, faL: 30 })) },
+  { id: 'vee', level: 1, th: 'ชูแขนรูปตัววี', en: 'Big V', icon: '✌️', side: 'LR', use: ARM,
+    keys: [P({ uaL: 135, faL: 135, uaR: 135, faR: 135 })] },
+  { id: 'lowVee', level: 1, th: 'กางแขนเฉียงลง', en: 'Low V', icon: '🔻', side: 'LR', use: ARM,
+    keys: [P({ uaL: 48, faL: 48, uaR: 48, faR: 48 })] },
+  { id: 'pointL', level: 1, th: 'ชี้ฟ้าซ้าย เท้าเอว', en: 'Point Left', icon: '☝️', side: 'L', use: ARM,
+    keys: [P({ uaL: 125, faL: 125, uaR: 45, faR: -60 })] },
+  { id: 'pointR', level: 1, th: 'ชี้ฟ้าขวา เท้าเอว', en: 'Point Right', icon: '☝️', side: 'R', use: ARM,
+    keys: [P({ uaR: 125, faR: 125, uaL: 45, faL: -60 })] },
+  { id: 'egypt', level: 2, th: 'ท่าอียิปต์สลับ', en: 'Egyptian', icon: '🔄', side: 'LR', use: ARM, quick: true,
+    keys: [1, 0, 1, 0].map((l) => P({ uaL: 90, faL: l ? 180 : 0, uaR: 90, faR: l ? 0 : 180 })) },
+  { id: 'punch', level: 2, th: 'ชกออกข้างสลับ', en: 'Side Punch', icon: '🥊', side: 'LR', use: ARM, quick: true,
+    keys: [1, 0, 1, 0].map((l) => P(l ? { uaL: 90, faL: 90, uaR: 35, faR: 160 } : { uaR: 90, faR: 90, uaL: 35, faL: 160 })) },
+  { id: 'march', level: 2, th: 'ยกเข่าสลับ', en: 'Knees Up', icon: '🏃', side: 'LR', legs: true, use: ['thL', 'thR', 'shL', 'shR'], quick: true,
+    keys: [1, 0, 1, 0].map((l) => P(l ? { thL: 48, shL: -5, uaL: 40, faL: 40, uaR: 100, faR: 170 } : { thR: 48, shR: -5, uaR: 40, faR: 40, uaL: 100, faL: 170 })) },
   { id: 'hip', level: 3, th: 'ดิสโก้ส่ายตัว', en: 'Disco Sway', icon: '💃', side: 'LR', use: ARM,
     keys: [P({ uaL: 140, faL: 160, uaR: 35, faR: -60, sway: 1 }), P({ uaR: 140, faR: 160, uaL: 35, faL: -60, sway: -1 })] },
 ];
@@ -68,7 +106,7 @@ export const LEG_FEATURES = [...LEG, 'crouch', 'jump'];
 
 export function mirrorPose(p) {
   return { ...p, uaL: p.uaR, faL: p.faR, uaR: p.uaL, faR: p.faL,
-    thL: p.thR, shL: p.shR, thR: p.thL, shR: p.shL, sway: -(p.sway || 0), hipX: -(p.hipX || 0), headX: -(p.headX || 0) };
+    thL: p.thR, shL: p.shR, thR: p.thL, shR: p.shL, sway: -(p.sway || 0), hipX: -(p.hipX || 0), headX: -(p.headX || 0), moveX: -(p.moveX || 0) };
 }
 
 export function lerpPose(a, b, t) {
