@@ -1,7 +1,6 @@
-import { el, button, confetti } from '../ui.js';
+import { el, button, confetti, dancerImg } from '../ui.js';
 import * as camera from '../pose/camera.js';
 import { createExtractor } from '../pose/features.js';
-import { mountDancer } from '../avatar/scene.js';
 import { mountNeon } from '../avatar/neon.js';
 import { createBeat, createYouTube } from '../music/player.js';
 import { makeConfig, buildTimeline } from '../dance/timeline.js';
@@ -15,9 +14,10 @@ const COMBO_ART = { 10: 'combo10', 20: 'combo20', 30: 'combo30', 50: 'combo50' }
 
 export function playScreen({ app, session, go }, header) {
   const song = session.song;
-  if (!song || !camera.isOn()) { queueMicrotask(() => go(song ? 'calibrate' : 'song')); return null; }
+  const noCam = session.noCam;
+  if (!song || (!noCam && !camera.isOn())) { queueMicrotask(() => go(song ? 'calibrate' : 'song')); return null; }
 
-  let dead = false, music = null, timeline = null, config = null, raf = 0, running = false, nextKey = 0, combo = 0, lastLm = 0, lostWarned = false;
+  let dead = false, music = null, timeline = null, config = null, raf = 0, running = false, nextKey = 0, combo = 0, lastLm = 0;
   const frames = [], events = [];
   const extractor = createExtractor();
 
@@ -35,31 +35,24 @@ export function playScreen({ app, session, go }, header) {
   const happy = el('img', { src: 'assets/mascots/happy.webp', class: 'cheer happy', alt: '' });
   const lek = el('img', { src: 'assets/mascots/lek.webp', class: 'cheer lek', alt: '' });
 
-  stage.append(camera.element(), skel, pop, count, warn, happy, lek);
-  camera.element().play().catch(() => {});
+  stage.append(noCam ? dancerImg(state().character, 'me') : camera.element(), skel, pop, count, warn, happy, lek);
+  if (!noCam) camera.element().play().catch(() => {});
+  if (noCam) { hud.hidden = true; stage.classList.add('nocam'); }
 
   const start = button('▶ เริ่มเต้น', () => begin(), 'gold big', { disabled: '' });
   const pauseBtn = button('⏸ พัก', () => (running ? pause() : resume()), 'blue', { hidden: '' });
   const finishBtn = button('⏹ จบเพลง', () => finish(), 'ghost', { hidden: '' });
-  const skelBtn = button('🦴 โครงกระดูก', () => { state().settings.skeleton = !state().settings.skeleton; skel.getContext('2d').clearRect(0, 0, skel.width, skel.height); }, 'ghost');
-  const coachLabel = () => (state().settings.coach === 'cartoon' ? '✨ โค้ชเส้น AR' : '🧍 โค้ชตัวการ์ตูน');
-  const coachBtn = button(coachLabel(), () => {
-    state().settings.coach = state().settings.coach === 'cartoon' ? 'neon' : 'cartoon';
-    save(); coachBtn.textContent = coachLabel(); dancer.destroy(); dancer = mountCoach();
-  }, 'ghost');
+  const skelBtn = button('🦴 โครงกระดูก', () => { state().settings.skeleton = !state().settings.skeleton; skel.getContext('2d').clearRect(0, 0, skel.width, skel.height); }, 'ghost', noCam ? { hidden: '' } : {});
   const hint = el('p', { class: 'note' }, 'โค้ชหันหน้าเข้าหาคุณ ขยับตามแบบส่องกระจก · ป้าย ซ้าย/ขวา คือมือของคุณเอง');
   const panel = el('div', { class: 'tapbox' });
 
-  app.append(header('เต้นเลย!', 'calibrate'), el('main', { class: 'play' }, [
+  app.append(header('เต้นเลย!', noCam ? 'song' : 'calibrate'), el('main', { class: 'play' }, [
     el('section', { class: 'left' }, [song.type === 'youtube' ? video : null, coach, el('div', { class: 'moves' }, [now, next])]),
     el('section', { class: 'right' }, [hud, el('div', { class: 'progress' }, progress), stage,
-      el('div', { class: 'row' }, [start, pauseBtn, finishBtn, coachBtn, skelBtn]), panel, hint]),
+      el('div', { class: 'row' }, [start, pauseBtn, finishBtn, skelBtn]), panel, hint]),
   ]));
 
-  const mountCoach = () => (state().settings.coach === 'cartoon'
-    ? mountDancer(coach, state().character, { pose: coachPose })
-    : mountNeon(coach, { pose: coachPose }));
-  let dancer = mountCoach();
+  const dancer = mountNeon(coach, { pose: coachPose });
 
   // ----- music -----
   async function setup() {
@@ -129,7 +122,7 @@ export function playScreen({ app, session, go }, header) {
   }
 
   function pause() { running = false; music?.pause(); pauseBtn.textContent = '▶ เล่นต่อ'; }
-  function resume() { if (!camera.isOn()) { go('calibrate'); return; } camera.element().play().catch(() => {}); music.play(); running = true; pauseBtn.textContent = '⏸ พัก'; lastLm = performance.now(); }
+  function resume() { if (!noCam) { if (!camera.isOn()) { go('calibrate'); return; } camera.element().play().catch(() => {}); } music.play(); running = true; pauseBtn.textContent = '⏸ พัก'; lastLm = performance.now(); }
 
   camera.onLost(() => {
     pause(); start.hidden = pauseBtn.hidden = true; panel.hidden = false; panel.textContent = '';
@@ -181,13 +174,12 @@ export function playScreen({ app, session, go }, header) {
     count.textContent = running && left > 0 && left <= 3.2 ? String(Math.ceil(left - 0.2) || 'GO!') : '';
     if (running && left > 3.2) count.textContent = 'เตรียมตัว!';
     progress.style.width = `${Math.max(0, Math.min(1, (t - timeline.start) / (timeline.end - timeline.start))) * 100}%`;
-    warn.hidden = !(running && performance.now() - lastLm > 1000);
-    lostWarned = !warn.hidden;
+    warn.hidden = noCam || !(running && performance.now() - lastLm > 1000);
 
-    while (running && nextKey < timeline.keys.length && t - state().settings.delay > timeline.keys[nextKey].time + LATE + 0.15) {
+    while (!noCam && running && nextKey < timeline.keys.length && t - state().settings.delay > timeline.keys[nextKey].time + LATE + 0.15) {
       judge(timeline.keys[nextKey], timeline.keys[nextKey - 1]); nextKey++;
     }
-    if (running && (nextKey >= timeline.keys.length || music.ended())) { finish(); return; }
+    if (running && ((noCam ? t > timeline.end + 0.5 : nextKey >= timeline.keys.length) || music.ended())) { finish(); return; }
     raf = requestAnimationFrame(tick);
   }
 
@@ -212,8 +204,9 @@ export function playScreen({ app, session, go }, header) {
   }
 
   function finish() {
-    if (!config || session.result?.config.matchId === config.matchId) return;
+    if (!config || session.result?.config?.matchId === config.matchId) return;
     running = false;
+    if (noCam) { session.result = { config, noCam: true }; go('result'); return; }
     const t = music.now();
     while (nextKey < timeline.keys.length && timeline.keys[nextKey].time + LATE < t) { judge(timeline.keys[nextKey], timeline.keys[nextKey - 1]); nextKey++; }
     // stopping early counts the unplayed beats as misses, so it cannot inflate the score;

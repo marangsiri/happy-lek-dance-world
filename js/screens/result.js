@@ -3,7 +3,21 @@ import { state, claimReward, levelFor } from '../economy/store.js';
 
 export function resultScreen({ app, session, go }, header) {
   const r = session.result;
-  if (!r) { queueMicrotask(() => go('menu')); return null; }
+  if (!r) { queueMicrotask(() => go('home')); return null; }
+  const again = () => { session.result = null; go('calibrate'); };
+  const actions = () => el('div', { class: 'row' }, [
+    button('🔁 เต้นอีกรอบ', again, 'gold'),
+    button('🎵 เปลี่ยนเพลง', () => { session.result = null; go('song'); }, 'pink'),
+    button('🏠 หน้าแรก', () => go('home'), 'blue'),
+  ]);
+  if (r.noCam) {
+    app.append(header('เต้นจบแล้ว'), el('main', { class: 'result' }, [
+      el('section', {}, [el('div', { class: 'viewer podium' }, dancerImg(state().character, 'win'))]),
+      el('section', {}, [el('h2', { class: 'bigword' }, 'เก่งมาก!'), el('p', {}, 'อยากได้ดาวและคะแนน ลองเปิดกล้องในรอบหน้านะ'), actions()]),
+    ]));
+    confetti(app, 90);
+    return null;
+  }
   const s = r.summary;
   const reward = claimReward(r.config.matchId, r.songKey, s);
   const win = s.stars >= 3;
@@ -26,11 +40,7 @@ export function resultScreen({ app, session, go }, header) {
         stat('XP', `+${reward.xp} (Lv.${lv.level})`), stat('Dance Coins', `+${reward.dc} DC`),
       ]),
       reward.bonuses.length ? el('p', {}, reward.bonuses.join(' · ')) : null,
-      el('div', { class: 'row' }, [
-        button('🔁 เต้นอีกรอบ', () => { session.result = null; go('calibrate'); }, 'gold'),
-        button('🎵 เปลี่ยนเพลง', () => { session.result = null; go('song'); }, 'pink'),
-        button('🏠 เมนู', () => go('menu'), 'blue'),
-      ]),
+      actions(),
     ]),
   ]));
   if (win) confetti(app, 90);
