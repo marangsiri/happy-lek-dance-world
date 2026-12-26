@@ -76,10 +76,10 @@ export function playScreen({ app, session, go }, header) {
   // an advert or a slow video can eat the start of the song: begin it again from the top
   const againBtn = button('↺ เริ่มเพลงใหม่', () => { if (config) { session.result = null; pauseBtn.textContent = '⏸ พัก'; begin(); if (room) pauseBtn.hidden = true; } }, 'ghost', { hidden: '' });
 
-  app.append(header(session.match?.players.length > 1 ? `ตาของ ${session.match.current.name}` : touch ? 'AR ต่อยบล็อก' : 'เต้นเลย!', room ? 'home' : noCam ? 'song' : 'calibrate'), el('main', { class: `play ${touch ? 'touch' : noCam ? 'solo' : 'dance'}` }, [
+  app.append(header(session.match?.players.length > 1 ? `ตาของ ${session.match.current.name}` : touch ? 'AR ต่อยบล็อก' : 'เต้นเลย!', room ? 'home' : noCam ? 'song' : 'calibrate'), el('main', { class: `play ${touch ? 'touch' : noCam ? 'solo' : 'dance'}${yt ? ' hasyt' : ''}` }, [
     el('div', { class: 'top' }, [hud, el('div', { class: 'progress' }, progress), rivals, unstick, el('div', { class: 'row' }, [start, pauseBtn, againBtn, finishBtn, skelBtn]), panel]),
     el('section', { class: 'main' }, touch ? [stage] : [coach]),
-    el('section', { class: 'side' }, [yt, touch || noCam ? null : stage, touch || noCam ? null : match, touch ? null : el('div', { class: 'moves' }, [now, upcoming])]),
+    el('section', { class: 'side' }, [touch || noCam ? null : stage, touch || noCam ? null : match, yt, touch ? null : el('div', { class: 'moves' }, [now, upcoming])]),
     hint,
   ]));
 
