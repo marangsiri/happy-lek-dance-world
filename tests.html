@@ -7,7 +7,8 @@ import { MOVES, MOVE_BY_ID, NEUTRAL, mirrorPose } from './js/dance/moves.js';
 import { accuracy, scoreKey, summarize, starsFor } from './js/dance/scoring.js';
 import { buildTimeline, makeConfig } from './js/dance/timeline.js';
 import { createExtractor, bodyCheck } from './js/pose/features.js';
-import { parseVideoId } from './js/music/player.js';
+import { parseVideoId, createBeat } from './js/music/player.js';
+import { PICKS } from './js/music/picks.js';
 import { claimReward, state } from './js/economy/store.js';
 import { createMatch } from './js/economy/match.js';
 import { createRoom, cleanSummary, cleanSetup } from './js/online/room.js';
@@ -212,6 +213,24 @@ ok(accuracy(feat(MOVE_BY_ID.headL.keys[0]), MOVE_BY_ID.headR.keys[0], ['headX'])
   b.leave();
   const bad = cleanSummary({ valid: 'yes', percent: 1e9, points: -5, stars: NaN });
   ok(!bad.valid && bad.percent === 100 && bad.points === 0 && bad.stars === 0 && cleanSetup({ song: '<x>', difficulty: '__proto__', length: 7 }).difficulty === 'easy', 'network data is cleaned');
+}
+
+// ----- latin picks and the beat clock -----
+{
+  const e = createExtractor();
+  for (let i = 0; i < 25; i++) e.extract(landmarks({ ...NEUTRAL, moveX: 0.55 }), 4 / 3, true);
+  for (let i = 0; i < 25; i++) e.extract(landmarks(NEUTRAL), 4 / 3, true); // walked back during the countdown
+  ok(Math.abs(e.extract(landmarks(NEUTRAL), 4 / 3).moveX) < 0.05, 'the dancing spot is learned after walking back from the keyboard');
+  const s = cleanSetup({ song: PICKS[0].name, videoId: 'evil' });
+  ok(s.song === PICKS[0].name && s.bpm === PICKS[0].bpm && !('videoId' in s), 'online room accepts a ready-made pick, never a video id from the network');
+  ok(PICKS.every((p) => parseVideoId(p.id) === p.id && p.bpm >= 60 && p.bpm <= 200), 'every pick has a video id and a usable BPM');
+  // a sound system that never advances must not freeze the game
+  const Real = window.AudioContext;
+  window.AudioContext = class extends Real { get currentTime() { return 1; } get state() { return 'suspended'; } resume() { return new Promise(() => {}); } };
+  const beat = createBeat(120, 'Sunny Steps'); beat.play();
+  await new Promise((r) => setTimeout(r, 1600));
+  ok(beat.now() > 1 && beat.playing() && !beat.audible(), 'stalled sound: the game keeps going (and scoring) and offers the tap button', beat.now().toFixed(2));
+  beat.destroy(); window.AudioContext = Real;
 }
 
 document.querySelector('#log').textContent = log.join('\n');
