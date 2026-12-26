@@ -49,7 +49,7 @@ export function playScreen({ app, session, go }, header) {
   const fx = el('canvas', { class: 'fx' });
   const match = el('div', { class: 'match', hidden: '' }, [el('b'), el('i', {}, el('u'))]);
   const demo = el('div', { class: 'demo' });
-  const me = el('figure', { class: 'mini' }, [dancerImg(state().character), el('figcaption', {}, session.match?.players.length > 1 || session.names[0]?.trim() ? session.match.current.name : 'คุณ')]);
+  const me = el('figure', { class: 'mini' }, [dancerImg(state().character), el('figcaption', {}, session.match && (session.match.players.length > 1 || session.names[0]?.trim()) ? session.match.current.name : 'คุณ')]);
 
   if (!noCam) { stage.append(camera.element(), skel, fx, warn, happy, lek); camera.element().play().catch(() => {}); }
   if (noCam) hud.hidden = true;
@@ -71,17 +71,19 @@ export function playScreen({ app, session, go }, header) {
 
   const rivals = el('div', { class: 'rivals', hidden: '' });
   // phones stop the sound after a call, a lock or an app switch: one tap starts it again
-  const unstick = button('👆 เกมหยุดอยู่ แตะเพื่อเล่นต่อ', () => { sfx.unlock(); music.play(); if (!noCam) camera.element().play().catch(() => {}); unstick.hidden = true; }, 'gold big unstick', { hidden: '' });
+  const unstick = button('👆 แตะเพื่อเปิดเพลง / เล่นต่อ', () => { sfx.unlock(); music.play(); if (!noCam) camera.element().play().catch(() => {}); unstick.hidden = true; }, 'gold big unstick', { hidden: '' });
   let stuckSince = 0;
+  // an advert or a slow video can eat the start of the song: begin it again from the top
+  const againBtn = button('↺ เริ่มเพลงใหม่', () => { if (config) { session.result = null; pauseBtn.textContent = '⏸ พัก'; begin(); if (room) pauseBtn.hidden = true; } }, 'ghost', { hidden: '' });
 
   app.append(header(session.match?.players.length > 1 ? `ตาของ ${session.match.current.name}` : touch ? 'AR ต่อยบล็อก' : 'เต้นเลย!', room ? 'home' : noCam ? 'song' : 'calibrate'), el('main', { class: `play ${touch ? 'touch' : noCam ? 'solo' : 'dance'}` }, [
-    el('div', { class: 'top' }, [hud, el('div', { class: 'progress' }, progress), rivals, unstick, el('div', { class: 'row' }, [start, pauseBtn, finishBtn, skelBtn]), panel]),
+    el('div', { class: 'top' }, [hud, el('div', { class: 'progress' }, progress), rivals, unstick, el('div', { class: 'row' }, [start, pauseBtn, againBtn, finishBtn, skelBtn]), panel]),
     el('section', { class: 'main' }, touch ? [stage] : [coach]),
     el('section', { class: 'side' }, [yt, touch || noCam ? null : stage, touch || noCam ? null : match, touch ? null : el('div', { class: 'moves' }, [now, upcoming])]),
     hint,
   ]));
 
-  const dancer = mountNeon(touch ? demo : coach, { pose: touch ? demoPose : coachPose, span: touch ? 3 : 4.3 });
+  const dancer = mountNeon(touch ? demo : coach, { pose: touch ? demoPose : coachPose, span: touch ? 3 : 5 });
   const peek = touch ? null : mountNeon(preview, { pose: () => (nextStep ? mirrorPose(nextStep.move.keys[0]) : NEUTRAL), span: 3 });
   const cheer = (good, bad) => { for (const m of [happy, lek, me]) { m.classList.toggle('jump', good); m.classList.toggle('sad', bad); } };
 
@@ -97,13 +99,14 @@ export function playScreen({ app, session, go }, header) {
       const yt = await createYouTube(video, song.videoId, { onError: (m) => !dead && showError(m) });
       if (dead) { yt.destroy(); return; }
       music = yt;
+      if (room) { panel.textContent = ''; online(); return; }
       tapPanel(); start.disabled = false;
     } catch (err) { if (!dead) showError(err.message); }
   }
 
   // online: everyone starts together, and the others' scores show while dancing
   function online() {
-    if (dead || running || !room.state) return;
+    if (dead || running || !room.state || room.error) return;
     session.playedRound = room.state.round;
     start.hidden = true;
     begin();
@@ -120,17 +123,20 @@ export function playScreen({ app, session, go }, header) {
   }
 
   function showError(message) {
-    running = false; panel.hidden = false; pauseBtn.hidden = finishBtn.hidden = true;
+    running = false; panel.hidden = false; pauseBtn.hidden = finishBtn.hidden = againBtn.hidden = true;
     start.disabled = true;
     panel.textContent = '';
-    panel.append(el('p', { class: 'error' }, message), button('เลือกเพลงอื่น', () => go('song'), 'pink'));
+    panel.append(el('p', { class: 'error' }, message), room
+      ? button('ข้ามรอบนี้ (อยู่ในห้องต่อ)', () => { session.skippedRound = room.state.round; room.skip(); go('room'); }, 'pink')
+      : button('เลือกเพลงอื่น', () => go('song'), 'pink'));
   }
 
   function tapPanel() {
     let taps = [];
     const bpm = el('input', { type: 'number', min: '60', max: '200', value: String(song.bpm), step: '0.01', 'aria-label': 'BPM',
       onchange: (e) => { song.bpm = Math.min(200, Math.max(60, Number(e.target.value) || 120)); e.target.value = song.bpm; } });
-    const info = el('span', {}, 'เปิดเพลงในวิดีโอ แล้วแตะปุ่มตามจังหวะ 8 ครั้ง');
+    const info = el('span', {}, song.pick ? 'กดเริ่มเต้นได้เลย · ถ้าอยากให้โค้ชตรงจังหวะเป๊ะ เล่นวิดีโอแล้วแตะตามจังหวะ 4 ครั้งก่อน'
+      : 'เปิดเพลงในวิดีโอ แล้วแตะปุ่มตามจังหวะ 8 ครั้ง');
     const tap = button('👆 Tap BPM', () => {
       if (!music.playing()) { info.textContent = 'กดเล่นวิดีโอก่อน แล้วค่อยเคาะ'; return; }
       const t = music.now();
@@ -139,10 +145,11 @@ export function playScreen({ app, session, go }, header) {
       if (taps.length < 4) { info.textContent = `เคาะต่อ… ${taps.length}`; return; }
       // least-squares line through (beat number, tap time): period = slope, offset = intercept
       const rough = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
-      const n = taps.map((x) => Math.round((x - taps[0]) / rough));
+      const n = taps.map((x) => Math.round((x - taps[0]) / (song.pick ? 60 / song.bpm : rough)));
       const mn = n.reduce((p, q) => p + q, 0) / n.length, mt = taps.reduce((p, q) => p + q, 0) / taps.length;
       const slope = n.reduce((p, q, k) => p + (q - mn) * (taps[k] - mt), 0) / (n.reduce((p, q) => p + (q - mn) ** 2, 0) || 1);
-      song.bpm = Math.round(Math.min(200, Math.max(60, 60 / (slope || rough))) * 100) / 100;
+      // a ready-made song already knows its speed: the taps only say where the beat falls
+      if (!song.pick) song.bpm = Math.round(Math.min(200, Math.max(60, 60 / (slope || rough))) * 100) / 100;
       const beat = 60 / song.bpm;
       song.offset = (((mt - mn * beat) % beat) + beat) % beat;
       bpm.value = song.bpm;
@@ -154,7 +161,7 @@ export function playScreen({ app, session, go }, header) {
 
   // ----- game -----
   function begin() {
-    if (!music) return;
+    if (!music || (!noCam && !camera.isOn())) return;
     sfx.unlock();
     let title = '';
     if (song.type === 'youtube') {
@@ -174,8 +181,9 @@ export function playScreen({ app, session, go }, header) {
     extractor.reset(); // learn the standing position during the countdown
     frames.length = 0; events.length = 0; nextKey = 0; combo = 0; running = true;
     start.hidden = true; pauseBtn.hidden = false; finishBtn.hidden = false; panel.hidden = true;
+    againBtn.hidden = !yt; stuckSince = 0;
+    score.textContent = '0'; comboEl.textContent = '0'; stars.textContent = '☆☆☆☆☆';
     lastLm = performance.now();
-    if (song.type === 'youtube') video.scrollIntoView({ block: 'start', behavior: 'smooth' });
     cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
   }
 
@@ -183,7 +191,7 @@ export function playScreen({ app, session, go }, header) {
   function resume() { if (!noCam) { if (!camera.isOn()) { go('calibrate'); return; } camera.element().play().catch(() => {}); } music.play(); running = true; pauseBtn.textContent = '⏸ พัก'; lastLm = performance.now(); }
 
   camera.onLost(() => {
-    pause(); start.hidden = pauseBtn.hidden = true; panel.hidden = false; panel.textContent = '';
+    pause(); start.hidden = pauseBtn.hidden = againBtn.hidden = true; panel.hidden = false; panel.textContent = '';
     panel.append(el('p', { class: 'error' }, 'กล้องหยุดทำงาน'), button('📷 เปิดกล้องใหม่', () => go('calibrate'), 'pink'));
   });
 
@@ -197,7 +205,7 @@ export function playScreen({ app, session, go }, header) {
       for (const hit of game.update(lm, camera.aspect(), t)) record(hit);
       return;
     }
-    const pose = extractor.extract(lm, camera.aspect());
+    const pose = extractor.extract(lm, camera.aspect(), running && music.now() < timeline.start - 0.4);
     if (pose) lastLm = performance.now();
     const t = running && music?.playing() ? music.timeAt(captured) - state().settings.delay : null;
     const tint = feedback(pose, t);
@@ -249,12 +257,23 @@ export function playScreen({ app, session, go }, header) {
     const lead = Math.min(0.26, timeline.gap * 0.4);
     let pose = prev ? prev.pose : NEUTRAL;
     if (nextK && nextK.time - t < lead) pose = lerpPose(pose, nextK.pose, 1 - (nextK.time - t) / lead);
+    // a jump is a quick up-and-down around its beat, not a float until the next pose
+    let hop = 0;
+    for (const k of [prev, nextK]) {
+      const d = k ? Math.abs(t - k.time) : 1;
+      if (k?.pose.jump && d < 0.32) hop = Math.max(hop, k.pose.jump * 1.2 * Math.cos(d / 0.32 * Math.PI / 2));
+    }
     const beat = (t - config.offset) * config.bpm / 60;
     const bounce = Math.abs(Math.sin(beat * Math.PI)) * 0.1;
     const sway = (pose.sway || 0) + Math.sin(beat * Math.PI) * 0.55;
-    // a little travel on every two beats keeps the coach dancing between poses
-    const moveX = (pose.moveX || 0) + Math.sin(beat * Math.PI / 2) * 0.1;
-    return mirrorPose({ ...pose, sway, moveX, crouch: (pose.crouch || 0) + (pose.jump ? 0 : bounce) });
+    // poses that do not say where to stand are danced on a stroll across the floor, with little hops
+    const free = Math.max(0, 1 - Math.abs(pose.moveX || 0) * 3);
+    const moveX = (pose.moveX || 0) + Math.sin(beat * Math.PI / 8) * 0.45 * free;
+    const skip = hop || pose.jump ? 0 : Math.max(0, Math.sin(beat * Math.PI)) * 0.05 * free;
+    // feet lift in turn while walking
+    const stride = Math.sin(beat * Math.PI), lift = pose.thL > 8 || pose.thR > 8 || hop ? 0 : 20 * free;
+    return mirrorPose({ ...pose, sway, moveX, jump: hop || skip, crouch: (pose.crouch || 0) + (hop ? 0 : bounce),
+      thL: pose.thL + Math.max(0, stride) * lift, thR: pose.thR + Math.max(0, -stride) * lift });
   }
 
   function label(step, title) {
@@ -267,9 +286,10 @@ export function playScreen({ app, session, go }, header) {
   let shown = -2;
   function tick() {
     if (dead) return;
+    raf = requestAnimationFrame(tick); // booked first: one bad frame must never stop the game
     const t = music.now();
-    stuckSince = running && !music.playing() ? stuckSince || performance.now() : 0;
-    unstick.hidden = !(stuckSince && performance.now() - stuckSince > 1500);
+    stuckSince = running && (!music.playing() || music.audible?.() === false) ? stuckSince || performance.now() : 0;
+    unstick.hidden = !(stuckSince && performance.now() - stuckSince > (yt ? 3500 : 1500));
     if (touch) {
       if (running) {
         for (const miss of game.expire(t - state().settings.delay - 0.15)) record(miss);
@@ -296,14 +316,14 @@ export function playScreen({ app, session, go }, header) {
       beatbar.querySelector('b').textContent = `${soon ? 'เปลี่ยน!' : 'เตรียม'} ${coming.move.icon} ${coming.move.th}`;
       beatbar.querySelector('u').style.width = `${Math.round(Math.max(0, Math.min(1, 1 - wait / span)) * 100)}%`;
     }
+    if (room && running && t >= timeline.start) againBtn.hidden = true;
     progress.style.width = `${Math.max(0, Math.min(1, (t - timeline.start) / (timeline.end - timeline.start))) * 100}%`;
     warn.hidden = noCam || !(running && performance.now() - lastLm > 1000);
 
     while (!touch && !noCam && running && nextKey < timeline.keys.length && t - state().settings.delay > timeline.keys[nextKey].time + LATE + 0.15) {
       judge(timeline.keys[nextKey], timeline.keys[nextKey - 1]); nextKey++;
     }
-    if (running && ((noCam ? t > timeline.end + 0.5 : touch ? t > timeline.end + 0.5 && !game.left : nextKey >= timeline.keys.length) || music.ended())) { finish(); return; }
-    raf = requestAnimationFrame(tick);
+    if (running && ((noCam ? t > timeline.end + 0.5 : touch ? t > timeline.end + 0.5 && !game.left : nextKey >= timeline.keys.length) || music.ended())) { cancelAnimationFrame(raf); finish(); }
   }
 
   function record(e) {

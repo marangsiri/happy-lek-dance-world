@@ -6,12 +6,14 @@ import { ranking } from '../economy/match.js';
 import { createRoom, SONGS, MAX_DEVICES } from '../online/room.js';
 import { hostTransport, joinTransport } from '../online/peer.js';
 import { DIFFICULTY } from '../dance/timeline.js';
+import { PICKS, pickSong } from '../music/picks.js';
 import { showPodium } from './podium.js';
 import { qrDataUrl } from '../online/qr.js';
 
 export function leaveRoom(session) {
   session.music?.destroy(); session.music = null;
   session.online?.leave(); session.online = null;
+  session.skippedRound = 0; session.playedRound = 0; // round numbers start again in the next room
 }
 
 export function roomScreen({ app, session, go }, header) {
@@ -62,6 +64,7 @@ export function roomScreen({ app, session, go }, header) {
 
   let qrImage = null; // made once, kept while the player list redraws
   function lobby(room) {
+    const songRows = []; // the two song rows share one choice
     const link = `${location.origin}${location.pathname}?room=${room.code}`;
     if (!qrImage) {
       qrImage = el('img', { class: 'qr', alt: 'QR Code เข้าห้อง', hidden: '' });
@@ -71,9 +74,11 @@ export function roomScreen({ app, session, go }, header) {
     const setup = session.roomSetup ||= { ...room.state.setup };
     const chips = (items, key) => {
       const row = el('div', { class: 'row' });
+      if (key === 'song') songRows.push(row);
       for (const [value, label] of items) row.append(button(label, (e) => {
         setup[key] = value;
-        [...row.children].forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
+        const all = key === 'song' ? songRows.flatMap((r) => [...r.children]) : [...row.children];
+        all.forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget)));
       }, 'chip', { 'aria-pressed': String(setup[key] === value) }));
       return row;
     };
@@ -82,9 +87,13 @@ export function roomScreen({ app, session, go }, header) {
       roster(room, () => '✔ อยู่ในห้อง'),
       room.isHost ? el('div', { class: 'panel' }, [
         chips([['dance', '💃 เต้นตามโค้ช'], ['touch', '🥊 AR ต่อยบล็อก']], 'mode'),
+        el('p', { class: 'note' }, '🔥 เพลงลาตินจาก YouTube (อาจมีโฆษณา)'),
+        chips(PICKS.map((p) => [p.name, `🎬 ${p.name}`]), 'song'),
+        el('p', { class: 'note' }, '🎵 เพลงในตัวเกม'),
         chips(SONGS.map(([n]) => [n, n]), 'song'),
         chips(Object.entries(DIFFICULTY).map(([id, d], i) => [id, `${'★'.repeat(i + 1)} ${d.th}`]), 'difficulty'),
         chips([30, 60, 90].map((n) => [n, `${n} วินาที`]), 'length'),
+        chips([[false, '🕺 ท่าทั้งตัว'], [true, '🙌 ท่าครึ่งตัว (ห้องแคบ)']], 'upper'),
       ]) : el('p', { class: 'status' }, '⏳ รอเจ้าของห้องกดเริ่มเกม'),
       room.isHost ? button('▶ เริ่มเกม', () => room.start({ ...setup, seed: Math.floor(Math.random() * 2 ** 31) }), 'gold big') : null,
       exit(),
@@ -112,8 +121,10 @@ export function roomScreen({ app, session, go }, header) {
     if (!room.state) { show(el('p', { class: 'status' }, 'กำลังเข้าห้อง…'), exit()); return; }
     const { phase, setup } = room.state, me = room.player();
     if (!me.summary && session.skippedRound !== room.state.round && (phase === 'ready' || (phase === 'playing' && session.playedRound !== room.state.round))) {
+      const pick = PICKS.find((p) => p.name === setup.song);
       Object.assign(session, { mode: setup.mode, difficulty: setup.difficulty, length: setup.length,
-        song: { type: 'beat', bpm: setup.bpm, offset: 0, name: setup.song, key: `beat:${setup.song}` } });
+        song: pick ? pickSong(pick) // same timing on every device, not each one's own taps
+          : { type: 'beat', bpm: setup.bpm, offset: 0, name: setup.song, key: `beat:${setup.song}` } });
       go('calibrate');
       return;
     }
