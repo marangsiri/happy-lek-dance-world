@@ -1,0 +1,172 @@
+{
+ "characters/star": {
+  "file": "assets/characters/star.webp",
+  "w": 198,
+  "h": 361
+ },
+ "characters/mint": {
+  "file": "assets/characters/mint.webp",
+  "w": 192,
+  "h": 362
+ },
+ "characters/q": {
+  "file": "assets/characters/q.webp",
+  "w": 181,
+  "h": 359
+ },
+ "characters/bass": {
+  "file": "assets/characters/bass.webp",
+  "w": 180,
+  "h": 362
+ },
+ "mascots/happy": {
+  "file": "assets/mascots/happy.webp",
+  "w": 195,
+  "h": 284
+ },
+ "mascots/lek": {
+  "file": "assets/mascots/lek.webp",
+  "w": 189,
+  "h": 281
+ },
+ "ui/logo": {
+  "file": "assets/ui/logo.webp",
+  "w": 386,
+  "h": 238
+ },
+ "stages/neon-stage": {
+  "file": "assets/stages/neon-stage.webp",
+  "w": 458,
+  "h": 166
+ },
+ "stages/dj-booth": {
+  "file": "assets/stages/dj-booth.webp",
+  "w": 265,
+  "h": 155
+ },
+ "effects/disco-ball": {
+  "file": "assets/effects/disco-ball.webp",
+  "w": 139,
+  "h": 138
+ },
+ "effects/speaker": {
+  "file": "assets/effects/speaker.webp",
+  "w": 108,
+  "h": 139
+ },
+ "feedback/perfect": {
+  "file": "assets/feedback/perfect.webp",
+  "w": 202,
+  "h": 88
+ },
+ "feedback/amazing": {
+  "file": "assets/feedback/amazing.webp",
+  "w": 186,
+  "h": 89
+ },
+ "feedback/excellent": {
+  "file": "assets/feedback/excellent.webp",
+  "w": 177,
+  "h": 87
+ },
+ "feedback/great": {
+  "file": "assets/feedback/great.webp",
+  "w": 126,
+  "h": 75
+ },
+ "feedback/good": {
+  "file": "assets/feedback/good.webp",
+  "w": 120,
+  "h": 61
+ },
+ "feedback/miss": {
+  "file": "assets/feedback/miss.webp",
+  "w": 119,
+  "h": 68
+ },
+ "badges/combo10": {
+  "file": "assets/badges/combo10.webp",
+  "w": 104,
+  "h": 74
+ },
+ "badges/combo20": {
+  "file": "assets/badges/combo20.webp",
+  "w": 86,
+  "h": 75
+ },
+ "badges/combo30": {
+  "file": "assets/badges/combo30.webp",
+  "w": 87,
+  "h": 77
+ },
+ "badges/combo50": {
+  "file": "assets/badges/combo50.webp",
+  "w": 90,
+  "h": 89
+ },
+ "rewards/coin": {
+  "file": "assets/rewards/coin.webp",
+  "w": 85,
+  "h": 82
+ },
+ "rewards/coins": {
+  "file": "assets/rewards/coins.webp",
+  "w": 103,
+  "h": 70
+ },
+ "rewards/chest": {
+  "file": "assets/rewards/chest.webp",
+  "w": 115,
+  "h": 80
+ },
+ "rewards/gift": {
+  "file": "assets/rewards/gift.webp",
+  "w": 101,
+  "h": 88
+ },
+ "rewards/trophy": {
+  "file": "assets/rewards/trophy.webp",
+  "w": 97,
+  "h": 91
+ },
+ "rewards/crown": {
+  "file": "assets/rewards/crown.webp",
+  "w": 94,
+  "h": 73
+ },
+ "rewards/medal": {
+  "file": "assets/rewards/medal.webp",
+  "w": 52,
+  "h": 73
+ },
+ "rewards/star-gold": {
+  "file": "assets/rewards/star-gold.webp",
+  "w": 66,
+  "h": 65
+ },
+ "rewards/star-blue": {
+  "file": "assets/rewards/star-blue.webp",
+  "w": 66,
+  "h": 64
+ },
+ "rewards/star-pink": {
+  "file": "assets/rewards/star-pink.webp",
+  "w": 68,
+  "h": 64
+ },
+ "buttons/play": {
+  "file": "assets/buttons/play.webp",
+  "w": 218,
+  "h": 73
+ },
+ "backgrounds/mascot-stage": {
+  "file": "assets/backgrounds/mascot-stage.webp",
+  "w": 1672,
+  "h": 941
+ },
+ "backgrounds/character-select-ref": {
+  "file": "assets/backgrounds/character-select-ref.webp",
+  "w": 1672,
+  "h": 941
+ }
+}
