@@ -269,3 +269,12 @@ input[type=text]{font:400 1rem Mitr,system-ui,sans-serif;border-radius:14px;bord
 .ranks img{width:44px;height:44px;object-fit:contain}
 .ranks b{font-weight:600;color:var(--yellow)}.ranks em{font-style:normal;font-size:.9rem;text-align:right}
 @media (prefers-reduced-motion:reduce){.bigcup,.announce img,.cup img{animation:none!important}}
+.room h2{margin:2px 0 8px;text-align:center}.room input{margin-bottom:8px;text-align:center}
+.room .panel .btn.big{width:100%}
+.code{text-align:center}.code small{display:block;opacity:.8}.code b{display:block;font-size:clamp(2.6rem,12vw,4rem);font-weight:600;letter-spacing:.2em;color:var(--yellow);text-shadow:0 3px 0 #b8246a}
+.roster{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.roster li{display:flex;justify-content:space-between;gap:10px;background:var(--panel);border:2px solid rgba(46,230,255,.5);border-radius:14px;padding:8px 14px}
+.roster li.gone{opacity:.5}
+.roomdancer{height:28vh;object-fit:contain;animation:groove .55s ease-in-out infinite alternate}
+.rivals{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.rivals span{background:var(--panel);border:1px solid var(--pink);border-radius:99px;padding:2px 12px;font-size:.9rem}
