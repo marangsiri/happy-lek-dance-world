@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>Tests: Happy &amp; Lek Dance World</title></head>
+<body style="font-family:monospace">
+<h3 id="sum">running…</h3><pre id="log"></pre>
+<script type="module">
+import { MOVES, MOVE_BY_ID, NEUTRAL, mirrorPose } from './js/dance/moves.js';
+import { accuracy, scoreKey, summarize, starsFor } from './js/dance/scoring.js';
+import { buildTimeline, makeConfig } from './js/dance/timeline.js';
+import { createExtractor, bodyCheck } from './js/pose/features.js';
+import { parseVideoId } from './js/music/player.js';
+import { claimReward, state } from './js/economy/store.js';
+
+const log = []; let fail = 0, pass = 0;
+const ok = (c, name, extra = '') => { c ? pass++ : fail++; log.push(`${c ? 'PASS' : 'FAIL'}  ${name} ${extra}`); };
+
+// synthetic body in image coordinates (player faces the camera: their left is on image right)
+function landmarks(p, aspect = 4 / 3, { legs = true } = {}) {
+  const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0 }));
+  const set = (i, x, y) => { lm[i] = { x: x / aspect, y, visibility: 0.99 }; };
+  const cx = aspect / 2, rise = (p.jump || 0) * 0.22, drop = (p.crouch || 0) * 0.34, hipY = 0.55 - rise + drop, shY = hipY - 0.22;
+  const limb = (from, side, deg, len) => [from[0] + side * Math.sin(deg * Math.PI / 180) * len, from[1] + Math.cos(deg * Math.PI / 180) * len];
+  for (const [s, sh, el, wr, hip, kn, an, k] of [[1, 11, 13, 15, 23, 25, 27, 'L'], [-1, 12, 14, 16, 24, 26, 28, 'R']]) {
+    const S = [cx + s * 0.08, shY], E = limb(S, s, p['ua' + k], 0.13), W = limb(E, s, p['fa' + k], 0.13);
+    set(sh, ...S); set(el, ...E); set(wr, ...W);
+    const H = [cx + s * 0.05, hipY]; set(hip, ...H);
+    if (legs) { const K = limb(H, s, p['th' + k], 0.17); const A = limb(K, s, p['sh' + k], 0.17);
+      if (p.crouch) { set(kn, K[0], K[1] - drop * 0.5); set(an, A[0], 0.55 - rise + 0.339); } else { set(kn, ...K); set(an, ...A); } }
+  }
+  return lm;
+}
+
+const ex = createExtractor();
+const stand = ex.extract(landmarks(NEUTRAL), 4 / 3);
+ok(stand && ex.calibrated, 'standing pose calibrates');
+const feat = (p) => ex.extract(landmarks(p), 4 / 3);
+
+const L = MOVE_BY_ID.leftUp, R = MOVE_BY_ID.rightUp;
+const left = feat(L.keys[0]);
+ok(accuracy(left, L.keys[0], L.use) > 0.95, 'left arm up passes "left up"', accuracy(left, L.keys[0], L.use).toFixed(2));
+ok(accuracy(left, R.keys[0], R.use) < 0.05, 'left arm up fails "right up"');
+const lm = landmarks(L.keys[0]);
+ok(lm[15].x > 0.5 && lm[15].y < lm[11].y, 'player left wrist is on image right (mirrored preview shows it on screen left)');
+ok(mirrorPose(L.keys[0]).uaR === 165, 'coach mirrors: its right arm (screen left) does the player left move');
+
+for (const m of MOVES) {
+  const e = createExtractor(); e.extract(landmarks(NEUTRAL), 4 / 3);
+  const worst = Math.min(...m.keys.map((k) => accuracy(e.extract(landmarks(k), 4 / 3), k, m.use, m.main)));
+  ok(worst > 0.85, `${m.id}: performing it scores high`, worst.toFixed(2));
+  const idle = Math.max(...m.keys.map((k) => accuracy(stand, k, m.use, m.main)));
+  ok(idle < 0.3, `${m.id}: standing still scores low`, idle.toFixed(2));
+}
+
+for (const id of ['stepL', 'stepR', 'kickL', 'kickR', 'squat']) {
+  const m = MOVE_BY_ID[id], k = m.keys[0], e = createExtractor(); e.extract(landmarks(NEUTRAL), 4 / 3);
+  const armsOnly = accuracy(e.extract(landmarks({ ...NEUTRAL, uaL: k.uaL, faL: k.faL, uaR: k.uaR, faR: k.faR }), 4 / 3), k, m.use, m.main);
+  ok(armsOnly < 0.3, `${id}: arms without the legs score low`, armsOnly.toFixed(2));
+  const legsOnly = accuracy(e.extract(landmarks({ ...k, uaL: 10, faL: 10, uaR: 10, faR: 10 }), 4 / 3), k, m.use, m.main);
+  ok(legsOnly >= 0.65, `${id}: legs without the arms still pass`, legsOnly.toFixed(2));
+}
+const short = buildTimeline(makeConfig({ seed: 5, bpm: 120, difficulty: 'easy', length: 60, hardEnd: 30 }));
+ok(short.keys.length && short.keys.every((k) => k.time <= 29.4), 'no hits after a short video ends', String(short.keys.at(-1)?.time));
+const early = summarize([{ score: 1, accuracy: 1, timing: 1, completion: 1 }, ...Array(9).fill({ score: 0, accuracy: 0, timing: 0, completion: 0, unplayed: true })]);
+ok(!early.valid && early.tracked === 1 && early.played < 0.2, 'stopping early is reported as early, not as camera loss');
+
+const narrow = createExtractor().extract(landmarks(MOVE_BY_ID.strongL.keys[0], 9 / 16), 9 / 16);
+ok(accuracy(narrow, MOVE_BY_ID.strongL.keys[0], MOVE_BY_ID.strongL.use) > 0.95, 'portrait video gives the same angles');
+ok(bodyCheck(landmarks(NEUTRAL, 4 / 3, { legs: false })).upper && !bodyCheck(landmarks(NEUTRAL, 4 / 3, { legs: false })).full, 'half body detected as half');
+
+const cfg = makeConfig({ seed: 7, bpm: 120, offset: 0.2, difficulty: 'hard', length: 60 });
+const a = buildTimeline(cfg), b = buildTimeline({ ...cfg });
+ok(JSON.stringify(a) === JSON.stringify(b), 'same seed -> same timeline');
+ok(buildTimeline({ ...cfg, upperOnly: true }).steps.every((s) => !s.move.legs), 'half body mode uses no leg moves');
+ok(a.keys.every((k) => Math.abs(((k.time - 0.2) / 0.5) - Math.round((k.time - 0.2) / 0.5)) < 1e-6), 'every hit is on the beat grid');
+
+// whole rounds
+function round(behaviour, difficulty = 'normal', delay = 0) {
+  const tl = buildTimeline(makeConfig({ seed: 3, bpm: 110, difficulty, length: 60 }));
+  const e = createExtractor(); e.extract(landmarks(NEUTRAL), 4 / 3);
+  const frames = [];
+  for (let t = tl.start - 2; t < tl.end + 1; t += 1 / 24) {
+    const pose = behaviour(t - delay, tl);
+    frames.push({ t, pose: pose ? e.extract(landmarks(pose), 4 / 3) : null });
+  }
+  return summarize(tl.keys.map((k, i) => scoreKey(frames, k, tl.keys[i - 1])));
+}
+const follow = (t, tl) => { let p = NEUTRAL; for (const k of tl.keys) { if (k.time - 0.12 <= t) p = k.pose; else break; } return p; };
+for (const d of ['easy', 'normal', 'hard']) {
+  const good = round(follow, d);
+  ok(good.stars === 5, `${d}: dancing on time -> 5 stars`, `${good.percent}% combo ${good.maxCombo}`);
+  const idle = round(() => NEUTRAL, d);
+  ok(idle.stars === 0, `${d}: standing still -> 0 stars`, `${idle.percent}%`);
+  const frozen = round(() => MOVE_BY_ID.bothUp.keys[0], d);
+  ok(frozen.stars === 0, `${d}: holding arms up all song -> 0 stars`, `${frozen.percent}%`);
+}
+const late = round(follow, 'normal', 0.3), good = round(follow);
+ok(late.percent < good.percent && late.stars >= 2, 'late dancer scores lower but still earns stars', `${late.percent}% vs ${good.percent}%`);
+const gone = round(() => null);
+ok(!gone.valid && gone.stars === 0, 'nobody in frame -> no stars, no reward');
+ok([39, 40, 55, 70, 80, 90].map(starsFor).join() === '0,1,2,3,4,5', 'star thresholds');
+
+ok(parseVideoId('https://youtu.be/dQw4w9WgXcQ?t=3') === 'dQw4w9WgXcQ' && parseVideoId('www.youtube.com/watch?v=dQw4w9WgXcQ&list=x') === 'dQw4w9WgXcQ'
+  && parseVideoId('https://youtube.com/shorts/dQw4w9WgXcQ') === 'dQw4w9WgXcQ' && !parseVideoId('https://evil.com/watch?v=dQw4w9WgXcQ') && !parseVideoId('hello'), 'YouTube URL parsing');
+
+const saved = localStorage.getItem('hlDance.v1');
+const before = state().dc, snapshot = JSON.stringify(state());
+const res = { valid: true, stars: 3, percent: 75, maxCombo: 5, perfect: false };
+claimReward('test-match', 'test', res); claimReward('test-match', 'test', res);
+ok(state().dc - before === 75, 'reward is paid once per match');
+Object.assign(state(), JSON.parse(snapshot));
+saved === null ? localStorage.removeItem('hlDance.v1') : localStorage.setItem('hlDance.v1', saved);
+
+document.querySelector('#log').textContent = log.join('\n');
+document.querySelector('#sum').textContent = `${pass} passed, ${fail} failed`;
+</script></body></html>
