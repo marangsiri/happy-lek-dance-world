@@ -82,7 +82,7 @@ function loop(mine) {
 }
 
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
-export function drawSkeleton(canvas, lm) {
+export function drawSkeleton(canvas, lm, tint = null) {
   const w = canvas.width = canvas.clientWidth, h = canvas.height = canvas.clientHeight;
   const g = canvas.getContext('2d');
   g.clearRect(0, 0, w, h);
@@ -91,10 +91,10 @@ export function drawSkeleton(canvas, lm) {
   const s = Math.min(w / video.videoWidth, h / video.videoHeight);
   const vw = video.videoWidth * s, vh = video.videoHeight * s;
   const at = (i) => [(w - vw) / 2 + lm[i].x * vw, (h - vh) / 2 + lm[i].y * vh];
-  g.lineWidth = 5; g.lineCap = 'round';
+  g.lineWidth = tint ? 9 : 5; g.lineCap = 'round';
   for (const [a, b] of BONES) {
     if ((lm[a].visibility ?? 1) < 0.5 || (lm[b].visibility ?? 1) < 0.5) continue;
-    g.strokeStyle = a % 2 && b % 2 ? '#2ee6ff' : a % 2 || b % 2 ? '#ffffff' : '#ff4fa3'; // cyan = left, pink = right
+    g.strokeStyle = tint || (a % 2 && b % 2 ? '#2ee6ff' : a % 2 || b % 2 ? '#ffffff' : '#ff4fa3'); // cyan = left, pink = right
     g.beginPath(); g.moveTo(...at(a)); g.lineTo(...at(b)); g.stroke();
   }
 }

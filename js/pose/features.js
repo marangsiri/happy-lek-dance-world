@@ -26,8 +26,11 @@ export function createExtractor() {
       uaL: angle(11, 13, 1), faL: angle(13, 15, 1), uaR: angle(12, 14, -1), faR: angle(14, 16, -1),
       thL: angle(23, 25, 1), shL: angle(25, 27, 1), thR: angle(24, 26, -1), shR: angle(26, 28, -1),
       hands: ok(lm, 15, 16) ? Math.hypot(P(15).x - P(16).x, P(15).y - P(16).y) / shoulders : null,
-      crouch: null, jump: null,
+      crouch: null, jump: null, hipX: null, headX: null,
     };
+    if (ok(lm, 0)) f.headX = (P(0).x - sh.x) / torso;
+    // hips against the feet, so walking sideways does not count as swinging them
+    if (ok(lm, 27, 28)) f.hipX = (hip.x - mid(27, 28).x) / torso;
 
     if (ok(lm, 27, 28)) {
       const ankleY = (P(27).y + P(28).y) / 2;
