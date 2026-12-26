@@ -9,7 +9,7 @@ import { resultScreen } from './screens/result.js';
 import { $, el, button, partyLogo, dancerImg } from './ui.js';
 
 const app = $('#app');
-const session = { song: null, difficulty: 'easy', length: 30, upperOnly: false, noCam: false, result: null };
+const session = { song: null, difficulty: 'easy', mode: 'dance', length: 30, upperOnly: false, noCam: false, result: null };
 const CAMERA_SCREENS = ['calibrate', 'play'];
 let cleanup = null;
 
@@ -114,9 +114,14 @@ const SCREENS = {
       }, 'chip', { 'aria-pressed': String(value === current) }));
       return row;
     };
-    const built = [['Sunny Steps', 96, 'mint', 'ช้า สบาย ๆ'], ['Neon Party', 112, 'star', 'กำลังสนุก'], ['Turbo Paws', 128, 'bass', 'เร็ว มันส์']];
+    const built = [['Sunny Steps', 112, 'mint', 'สบาย ๆ'], ['Neon Party', 124, 'star', 'กำลังสนุก'], ['Blue Groove', 118, 'q', 'เท่ โยกเพลิน'], ['Turbo Paws', 136, 'bass', 'เร็ว มันส์']];
     app.append(header('เลือกเพลง', 'home'), el('main', { class: 'songs' }, [
-      el('h2', { class: 'ribbon' }, '★ แตะเพลงแล้วเต้นได้เลย ★'),
+      el('h2', { class: 'ribbon' }, '★ เลือกเกม แล้วแตะเพลง ★'),
+      el('div', { class: 'modes' }, [['dance', '💃', 'เต้นตามโค้ช', 'ทำท่าตามหุ่นเส้นเรืองแสง'], ['touch', '🎯', 'AR แตะเป้า', 'ใช้มือ เท้า เอว แตะเป้าบนภาพกล้อง']].map(([id, icon, name, note]) =>
+        el('button', { type: 'button', class: 'mode', 'data-mode': id, 'aria-pressed': String(session.mode === id), onclick: (e) => {
+          session.mode = id;
+          for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+        } }, [el('b', {}, `${icon} ${name}`), el('span', {}, note)]))),
       el('div', { class: 'discs' }, built.map(([name, bpm, id, note]) => el('button', {
         type: 'button', class: 'disc', style: `--c:${CHARACTERS[id].color}`,
         onclick: () => { session.song = { type: 'beat', bpm, offset: 0, name, key: `beat:${name}` }; go('calibrate'); },
@@ -153,7 +158,7 @@ const SCREENS = {
     const skel = el('canvas', { class: 'skel' });
     const status = el('p', { class: 'status', role: 'status' }, 'กดปุ่มเปิดกล้อง แล้วกด “อนุญาต”');
     const next = button('▶ เริ่มเต้นเลย', () => { session.upperOnly = !passed; go('play'); }, 'gold big', { hidden: '' });
-    const noCam = button('🕺 เต้นตามโค้ช (ไม่ใช้กล้อง ไม่มีคะแนน)', () => { session.noCam = true; camera.stop(); go('play'); }, 'blue');
+    const noCam = button('🕺 เต้นตามโค้ช (ไม่ใช้กล้อง ไม่มีคะแนน)', () => { session.noCam = true; camera.stop(); go('play'); }, 'blue', session.mode === 'touch' ? { hidden: '' } : {});
     const open = button('📷 เปิดกล้อง', async () => {
       open.disabled = true; status.textContent = 'กำลังเปิดกล้องและโหลดระบบตรวจจับ… (ครั้งแรกอาจนานหน่อย)';
       try {
@@ -170,6 +175,12 @@ const SCREENS = {
           // once passed, stay passed: walking up to tap the button leaves the frame
           passed ||= !!(fullSince && now - fullSince > 1200);
           const half = goodSince && now - goodSince > 1500;
+          if (session.mode === 'touch') {
+            status.textContent = passed ? '✅ เห็นเต็มตัวแล้ว เป้ามือ เอว เท้า มาครบ กดเริ่มได้เลย'
+              : half ? '🟡 เห็นครึ่งตัว เล่นได้ (เป้ามือกับเอว) อยากใช้เท้าให้ถอยจนเห็นข้อเท้า'
+              : lm ? '↔ ถอยออกอีกนิดให้เห็นสะโพก' : '🔍 ยังไม่เห็นตัว ยืนหน้ากล้องในที่สว่าง';
+            return;
+          }
           status.textContent = passed ? '✅ เห็นเต็มตัวแล้ว กดเริ่มเต้นได้เลย'
             : half ? '🟡 เห็นครึ่งตัว เริ่มได้เลย (จะใช้ท่าแขน) หรือถอยออกให้เห็นเท้า'
             : lm ? '↔ ถอยออกอีกนิดจะให้คะแนนแม่นขึ้น' : '🔍 ยังไม่เห็นตัว ยืนหน้ากล้องในที่สว่าง';
