@@ -1,7 +1,7 @@
 // Draws the "AR beat" stage over the dimmed, mirrored camera: a neon road, rings that pulse with the
 // music, blocks and floor tiles flying in, and gloves on the player's hands and feet.
 // The canvas itself is NOT mirrored by CSS (words must read normally), so x is flipped here.
-import { LEAD } from '../dance/targets.js';
+import { LEAD, LANE, HIT_DEPTH } from '../dance/targets.js';
 import * as camera from '../pose/camera.js';
 
 const CYAN = '#2ee6ff', PINK = '#ff4fa3', GOLD = '#ffd23f', GREEN = '#7dffb0';
@@ -11,11 +11,15 @@ const THEMES = [
   { sides: 8, colors: ['#a06bff', CYAN, PINK] },
 ];
 // what each block looks like: lane across the road (-1 left .. 1 right), height, colour, icon, word
+const at_ = (type, looks) => looks.map((look, i) => ({ ...LANE[type]?.[i], ...look }));
 const LOOK = {
-  punchL: [{ x: -0.34, y: 0.34, color: CYAN, icon: '🤛', word: 'ต่อยซ้าย' }],
-  punchR: [{ x: 0.34, y: 0.34, color: PINK, icon: '🤜', word: 'ต่อยขวา' }],
-  punchBoth: [{ x: -0.34, y: 0.34, color: CYAN, icon: '🤛', word: 'ต่อย' }, { x: 0.34, y: 0.34, color: PINK, icon: '🤜', word: 'คู่!' }],
-  up: [{ x: -0.55, y: 0.62, color: GOLD, icon: '🙌', word: 'ชูมือ' }, { x: 0.55, y: 0.62, color: GOLD, icon: '🙌', word: 'ชูมือ' }],
+  punchL: at_('punchL', [{ color: CYAN, icon: '🤛', word: 'ต่อยซ้าย' }]),
+  punchR: at_('punchR', [{ color: PINK, icon: '🤜', word: 'ต่อยขวา' }]),
+  punchBoth: at_('punchBoth', [{ color: CYAN, icon: '🤛', word: 'ต่อย' }, { color: PINK, icon: '🤜', word: 'คู่!' }]),
+  up: at_('up', [{ color: GOLD, icon: '🙌', word: 'ชูมือ' }, { color: GOLD, icon: '🙌', word: 'ชูมือ' }]),
+  clap: at_('clap', [{ color: GREEN, icon: '👏', word: 'ตบมือ!' }]),
+  kickL: at_('kickL', [{ color: CYAN, icon: '🦶', word: 'เตะซ้าย' }]),
+  kickR: at_('kickR', [{ color: PINK, icon: '🦶', word: 'เตะขวา' }]),
   stepL: [{ x: -0.62, floor: true, color: CYAN, icon: '👣', word: '⬅ ก้าวซ้าย' }],
   stepR: [{ x: 0.62, floor: true, color: PINK, icon: '👣', word: 'ก้าวขวา ➡' }],
   jump: [{ x: 0, bar: 0.04, color: GREEN, word: '⬆ กระโดด!' }],
@@ -121,7 +125,7 @@ export function createTouchLayer(canvas) {
         const k = (time - b.at) / 650;
         g.globalAlpha = 1 - k; g.shadowBlur = 14;
         for (const look of LOOK[b.type]) {
-          const [x, y] = road(look.x, 0.02, look.floor ? 0.05 : look.bar ?? look.y);
+          const [x, y] = road(look.x, HIT_DEPTH, look.floor ? 0.05 : look.bar ?? look.y);
           if (!b.hit) continue;
           g.fillStyle = g.shadowColor = look.color;
           for (let i = 0; i < 18; i++) {

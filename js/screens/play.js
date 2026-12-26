@@ -64,7 +64,7 @@ export function playScreen({ app, session, go }, header) {
   const finishBtn = button('⏹ จบเพลง', () => finish(), 'ghost', { hidden: '' });
   const skelBtn = button('🦴 โครงกระดูก', () => { state().settings.skeleton = !state().settings.skeleton; skel.getContext('2d').clearRect(0, 0, skel.width, skel.height); }, 'ghost', noCam || touch ? { hidden: '' } : {});
   const hint = el('p', { class: 'note' }, touch
-    ? 'ทำตอนบล็อกมาถึงเส้นสีขาว · 🤛🤜 ต่อย · 👣 ก้าวซ้าย/ขวา · ⬆ กระโดด · ⬇ ย่อ · 🙌 ชูสองมือ (ดูท่าจากหุ่นมุมซ้าย)'
+    ? 'ทำตอนบล็อกมาถึงเส้นสีขาว (เอามือหรือเท้าแตะบล็อกก็ได้) · 🤛🤜 ต่อย · 👏 ตบมือ · 🦶 เตะ (เมื่อกล้องเห็นขา) · 👣 ก้าวซ้าย/ขวา · ⬆ กระโดด · ⬇ ย่อ · 🙌 ชูสองมือ (ดูท่าจากหุ่นมุมซ้าย)'
     : 'โค้ชหันหน้าเข้าหาคุณ ขยับตามแบบส่องกระจก · ป้าย ซ้าย/ขวา คือมือของคุณเอง');
   const panel = el('div', { class: 'tapbox' });
   const yt = song.type === 'youtube' ? video : null;
@@ -238,14 +238,17 @@ export function playScreen({ app, session, go }, header) {
     stepL: { moveX: 0.6, thL: 24, shL: 18 }, stepR: { moveX: -0.6, thR: 24, shR: 18 },
     jump: { jump: 0.22, uaL: 60, faL: 60, uaR: 60, faR: 60 }, duck: { crouch: 0.3, thL: 32, shL: -6, thR: 32, shR: -6 },
     up: { uaL: 165, faL: 175, uaR: 165, faR: 175 },
+    clap: { uaL: 30, faL: -100, uaR: 30, faR: -100 },
+    kickL: { thL: 60, shL: 45 }, kickR: { thR: 60, shR: 45 },
   };
   function demoPose() {
     if (!timeline || !music) return NEUTRAL;
     const t = music.now();
     const key = timeline.keys.find((k) => k.time > t - 0.2);
+    const type = key && (game?.active().find((q) => q.index === key.index)?.type ?? key.type); // a kick may have become a punch
     // step into the pose just before the block arrives, and back to standing after it
     const k = key ? Math.max(0, Math.min(1, (0.55 - (key.time - t)) / 0.3)) : 0;
-    return mirrorPose(lerpPose(NEUTRAL, { ...NEUTRAL, ...(key ? DEMO[key.type] : {}) }, k));
+    return mirrorPose(lerpPose(NEUTRAL, { ...NEUTRAL, ...(key ? DEMO[type] : {}) }, k));
   }
 
   function coachPose() {
@@ -292,7 +295,7 @@ export function playScreen({ app, session, go }, header) {
     unstick.hidden = !(stuckSince && performance.now() - stuckSince > (yt ? 3500 : 1500));
     if (touch) {
       if (running) {
-        for (const miss of game.expire(t - state().settings.delay - 0.15)) record(miss);
+        for (const miss of game.expire(t - state().settings.delay - 0.35)) record(miss);
       }
       layer.draw(running ? game.active() : [], lastSeenLm, t - state().settings.delay, (t - config.offset) * config.bpm / 60);
     }
@@ -334,7 +337,8 @@ export function playScreen({ app, session, go }, header) {
     stars.textContent = '★'.repeat(starsNow(s)) + '☆'.repeat(5 - starsNow(s));
     comboEl.textContent = s.combo;
     layer.burst(e);
-    if (e.hit) sfx.play(e.type.startsWith('step') || e.type === 'jump' ? 'swipe' : 'hit');
+    if (e.hit) music.duck?.();
+    if (e.hit) sfx.play(e.type === 'clap' ? 'clap' : e.type.startsWith('step') || e.type === 'jump' ? 'swipe' : 'hit');
     cheer(e.hit, !e.hit);
     const milestone = e.hit ? MILESTONES[s.combo] : null;
     if (!milestone) return;
