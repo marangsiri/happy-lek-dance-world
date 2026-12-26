@@ -38,12 +38,18 @@ function ping_(d) {
   CacheService.getScriptCache().put('online', JSON.stringify(live), ALIVE * 2);
 }
 
+// รายชื่อที่ผู้เล่นด้วยกันเห็น: ชื่อเล่นกับ "กำลังเล่นอยู่ไหม" เท่านั้น
+function who_() {
+  var live = online_();
+  return Object.keys(live).map(function (k) { return [live[k].name, /^กำลังเล่น/.test(live[k].doing)]; });
+}
+
 function doPost(e) {
   var lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     var d = JSON.parse(e.postData.contents);
-    if (d.kind === 'ping') { ping_(d); return json_({ ok: true }); }
+    if (d.kind === 'ping') { ping_(d); return json_({ ok: true, who: who_() }); }
     var now = new Date();
     var s = sheet_();
     var row = [Utilities.formatDate(now, TZ, 'yyyy-MM-dd'), Utilities.formatDate(now, TZ, 'HH:mm:ss'),
@@ -60,8 +66,9 @@ function onDay_(rows, day) { return rows.filter(function (r) { return r[0] === d
 function doGet(e) {
   if (e && e.parameter && e.parameter.page === 'teacher') return teacherPage_(String(e.parameter.key || ''));
   var rows = rows_();
-  // ลิงก์สาธารณะ: จำนวนเท่านั้น ไม่มีชื่อ
-  return json_({ ok: true, today: count_(onDay_(rows, today_())), all: count_(rows), online: Object.keys(online_()).length });
+  // ลิงก์สาธารณะ: จำนวน และชื่อเล่นของคนที่ออนไลน์ตอนนี้ (ไม่มีประวัติย้อนหลัง)
+  var who = who_();
+  return json_({ ok: true, today: count_(onDay_(rows, today_())), all: count_(rows), online: who.length, who: who });
 }
 
 // ข้อมูลของหน้าครู เรียกจากหน้าเว็บผ่าน google.script.run และต้องมีรหัส
