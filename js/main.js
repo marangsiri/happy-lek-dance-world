@@ -11,6 +11,7 @@ import { podiumScreen } from './screens/podium.js';
 import { roomScreen, leaveRoom } from './screens/room.js';
 import * as sfx from './music/sfx.js';
 import * as playlog from './playlog.js';
+import * as whoin from './whoin.js';
 import { createMatch, MAX_PLAYERS } from './economy/match.js';
 import { $, el, button, partyLogo, dancerImg } from './ui.js';
 
@@ -21,7 +22,7 @@ const CAMERA_SCREENS = ['calibrate', 'play'];
 playlog.watch(() => ({
   name: session.online ? session.nick : session.match?.current?.name || session.names[0],
   doing: app.className === 'screen-play' ? `กำลังเล่น ${session.song?.name || ''}` : ['screen-result', 'screen-podium'].includes(app.className) ? 'ดูผลคะแนน' : 'กำลังเลือกเพลง',
-}));
+}), whoin.show);
 let cleanup = null;
 
 export function go(name) {
@@ -34,6 +35,7 @@ export function go(name) {
   if (name === 'calibrate' && !session.match && !session.online) session.match = createMatch(session.names.slice(0, session.count));
   cleanup = SCREENS[name]({ app, session, go }) || null;
   if (name !== 'play') app.append(el('p', { class: 'credit' }, 'เกมนี้ผลิตโดย คุณครูสิรินันทา สุนทรศิลป์'));
+  playlog.now();
 }
 
 const header = (title, back) => el('header', { class: 'bar' }, [
@@ -166,10 +168,10 @@ const SCREENS = {
     ]);
     // how many have come to play; names are never shown here
     const visitors = el('p', { class: 'note', hidden: '' });
-    playlog.counts().then((c) => { if (c) { visitors.textContent = `${c.online ? `🟢 ออนไลน์ ${c.online} คน · ` : ''}👥 วันนี้มีผู้เข้ามาเล่น ${c.today.people} คน · ทั้งหมด ${c.all.people} คน`; visitors.hidden = false; } });
+    playlog.counts().then((c) => { if (c) { visitors.textContent = `👥 วันนี้มีผู้เข้ามาเล่น ${c.today.people} คน · ทั้งหมด ${c.all.people} คน`; visitors.hidden = false; } });
     app.append(header('เลือกเพลง', 'home'), el('main', { class: 'songs' }, [
       visitors,
-      playlog.on ? el('p', { class: 'note' }, '📝 เกมบันทึกชื่อเล่น เวลา และเพลงที่เล่นให้คุณครู ไม่บันทึกภาพหรือเสียง') : null,
+      playlog.on ? el('p', { class: 'note' }, '📝 เกมบันทึกชื่อเล่น เวลา และเพลงที่เล่นให้คุณครู ไม่บันทึกภาพหรือเสียง · คนที่เปิดเกมอยู่จะเห็นชื่อเล่นของกันและกัน (ใช้ชื่อเล่นเท่านั้น)') : null,
       button('🌐 เล่นออนไลน์คนละเครื่อง (สร้างห้อง / เข้าห้อง)', () => go('room'), 'blue big'),
       el('h2', { class: 'ribbon' }, '★ เลือกเกม แล้วแตะเพลง ★'),
       el('div', { class: 'modes' }, [['dance', '💃', 'เต้นตามโค้ช', 'ทำท่าตามหุ่นเส้นเรืองแสง'], ['touch', '🥊', 'AR ต่อยบล็อก', 'บล็อกพุ่งเข้าหา ต่อย เตะ ตบมือ ก้าว กระโดด ย่อ ตามจังหวะ']].map(([id, icon, name, note]) =>

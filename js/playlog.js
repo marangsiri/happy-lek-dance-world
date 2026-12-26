@@ -27,17 +27,30 @@ export async function counts() {
   } catch { return null; }
 }
 
-// "Who is online": a small signal while the game is open. Only started once the script says it
-// understands it (an older script would write every signal into the sheet as a game).
-export async function watch(status) {
+// "Who is online": a small signal while the game is open, answered with the nicknames of everyone
+// else who is here. Only started once the script says it understands it (an older script would write
+// every signal into the sheet as a game).
+let beat = () => {};
+/** Tell the others at once (a new screen or a new name). */
+export const now = () => beat();
+
+export async function watch(status, show) {
   const first = await counts();
   if (!first || first.online === undefined) return;
-  const send = (gone) => {
+  let last = 0;
+  const send = async (gone) => {
     const s = status();
-    fetch(URL_, { method: 'POST', mode: 'no-cors', keepalive: true, body: JSON.stringify({ kind: 'ping', name: s.name, doing: s.doing, gone, device: device() }) }).catch(() => {});
+    last = Date.now();
+    try {
+      // a plain-text body keeps this a "simple" request, so the answer can be read
+      const r = await (await fetch(URL_, { method: 'POST', keepalive: true, body: JSON.stringify({ kind: 'ping', name: s.name, doing: s.doing, gone, device: device() }) })).json();
+      if (!gone && r.who) show(r.who);
+    } catch { /* the game never depends on this */ }
   };
+  if (first.who) show(first.who);
+  beat = () => { if (Date.now() - last > 4000) send(false); };
   send(false);
-  setInterval(() => { if (!document.hidden) send(false); }, 40000);
+  setInterval(() => { if (!document.hidden) send(false); }, 30000);
   document.addEventListener('visibilitychange', () => send(document.hidden));
   addEventListener('pagehide', () => send(true));
 }
