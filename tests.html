@@ -9,6 +9,7 @@ import { buildTimeline, makeConfig } from './js/dance/timeline.js';
 import { createExtractor, bodyCheck } from './js/pose/features.js';
 import { parseVideoId } from './js/music/player.js';
 import { claimReward, state } from './js/economy/store.js';
+import { buildTargets, createTouchGame, summarizeTouch, LEAD, WINDOW } from './js/dance/targets.js';
 
 const log = []; let fail = 0, pass = 0;
 const ok = (c, name, extra = '') => { c ? pass++ : fail++; log.push(`${c ? 'PASS' : 'FAIL'}  ${name} ${extra}`); };
@@ -17,15 +18,16 @@ const ok = (c, name, extra = '') => { c ? pass++ : fail++; log.push(`${c ? 'PASS
 function landmarks(p, aspect = 4 / 3, { legs = true } = {}) {
   const lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0 }));
   const set = (i, x, y) => { lm[i] = { x: x / aspect, y, visibility: 0.99 }; };
-  const cx = aspect / 2, rise = (p.jump || 0) * 0.22, drop = (p.crouch || 0) * 0.34, hipY = 0.55 - rise + drop, shY = hipY - 0.22;
+  const cx = aspect / 2, hx = (p.hipX || 0) * 0.22, rise = (p.jump || 0) * 0.22, drop = (p.crouch || 0) * 0.34, hipY = 0.55 - rise + drop, shY = hipY - 0.22;
   const limb = (from, side, deg, len) => [from[0] + side * Math.sin(deg * Math.PI / 180) * len, from[1] + Math.cos(deg * Math.PI / 180) * len];
   for (const [s, sh, el, wr, hip, kn, an, k] of [[1, 11, 13, 15, 23, 25, 27, 'L'], [-1, 12, 14, 16, 24, 26, 28, 'R']]) {
-    const S = [cx + s * 0.08, shY], E = limb(S, s, p['ua' + k], 0.13), W = limb(E, s, p['fa' + k], 0.13);
+    const S = [cx + hx + s * 0.08, shY], E = limb(S, s, p['ua' + k], 0.13), W = limb(E, s, p['fa' + k], 0.13);
     set(sh, ...S); set(el, ...E); set(wr, ...W);
-    const H = [cx + s * 0.05, hipY]; set(hip, ...H);
+    const H = [cx + hx + s * 0.05, hipY]; set(hip, ...H);
     if (legs) { const K = limb(H, s, p['th' + k], 0.17); const A = limb(K, s, p['sh' + k], 0.17);
-      if (p.crouch) { set(kn, K[0], K[1] - drop * 0.5); set(an, A[0], 0.55 - rise + 0.339); } else { set(kn, ...K); set(an, ...A); } }
+      if (p.crouch) { set(kn, K[0], K[1] - drop * 0.5); set(an, A[0], 0.55 - rise + 0.339); } else { set(kn, K[0] - hx / 2, K[1]); set(an, A[0] - hx, A[1]); } }
   }
+  set(0, cx + hx + (p.headX || 0) * 0.22, shY - 0.11);
   return lm;
 }
 
@@ -108,6 +110,90 @@ claimReward('test-match', 'test', res); claimReward('test-match', 'test', res);
 ok(state().dc - before === 75, 'reward is paid once per match');
 Object.assign(state(), JSON.parse(snapshot));
 saved === null ? localStorage.removeItem('hlDance.v1') : localStorage.setItem('hlDance.v1', saved);
+
+// ----- AR touch mode -----
+{
+  const A = 4 / 3;
+  const stood = () => landmarks(NEUTRAL, A);
+  const put = (lm, i, x, y) => { lm[i] = { x: x / A, y, visibility: 0.99 }; };
+  const one = (type, extra = {}) => createTouchGame([{ index: 0, time: 3, type, side: 1, spot: 0, ...extra }]);
+  const show = (game, lm = stood()) => { game.update(lm, A, 3 - LEAD); return game.active()[0]; };
+
+  for (const [type, limb] of [['hand', 15], ['hand', 16], ['foot', 27], ['foot', 28], ['hip', 23], ['hip', 24]]) {
+    const game = one(type), q = show(game), lm = stood();
+    put(lm, limb, q.x, q.y);
+    const hits = game.update(lm, A, 3);
+    ok(q.type === type && hits.length === 1 && hits[0].grade === 'PERFECT!', `${type} target touched by landmark ${limb}`);
+  }
+  for (const type of ['hand', 'foot', 'hip', 'beam']) {
+    const game = one(type); show(game);
+    let n = 0;
+    for (let t = 2; t < 3.6; t += 1 / 24) n += game.update(stood(), A, t).length;
+    const miss = game.expire(3 + WINDOW + 0.01);
+    ok(n === 0 && miss.length === 1 && !miss[0].lost, `${type}: standing still misses`);
+  }
+  {
+    const game = one('hand'), q = show(game), lm = stood(); put(lm, 16, q.x, q.y);
+    ok(game.update(lm, A, 3 - WINDOW - 0.1).length === 0, 'touching far too early does not count');
+  }
+  {
+    const q = show(one('hand')), lm = stood(); put(lm, 16, q.x, q.y);
+    const g2 = one('hand'); g2.update(lm, A, 3 - LEAD);
+    ok(g2.update(lm, A, 3).length === 0, 'hand already resting on the spot does not count');
+    g2.update(stood(), A, 3.05);
+    ok(g2.update(lm, A, 3.1).length === 1, '...but counts after leaving and coming back');
+  }
+  {
+    const game = one('hand'), q = show(game), a = stood(), b = stood();
+    game.update(stood(), A, 2.9);
+    put(a, 15, q.x - 0.2, q.y); put(b, 15, q.x + 0.2, q.y);
+    game.update(a, A, 2.96);
+    ok(game.update(b, A, 3).length === 1, 'a fast swipe across the target counts');
+  }
+  for (const limb of [15, 16, 27, 28]) {
+    const game = one('beam'), q = show(game), a = stood(), b = stood();
+    game.update(stood(), A, 2.9);
+    put(a, limb, q.x - 0.15, q.y); put(b, limb, q.x + 0.15, q.y);
+    game.update(a, A, 2.96);
+    ok(game.update(b, A, 3).length === 1, `light beam swiped by landmark ${limb}`);
+  }
+  {
+    const half = () => landmarks(NEUTRAL, A, { legs: false });
+    ok(show(one('foot'), half()).type === 'hand', 'feet out of view: foot target becomes a hand target');
+    const noHips = half(); noHips[23].visibility = noHips[24].visibility = 0;
+    ok(show(one('hip'), noHips).type === 'hand', 'hips out of view: hip target becomes a hand target');
+  }
+  {
+    const game = one('hand'); game.update(null, A, 3);
+    const miss = game.expire(4);
+    ok(miss.length === 1 && miss[0].lost && !summarizeTouch(miss).valid, 'nobody in frame -> lost, no stars');
+  }
+  for (const d of ['easy', 'normal', 'hard']) {
+    const tl = buildTargets(makeConfig({ seed: 11, bpm: 124, difficulty: d, length: 30 }));
+    const game = createTouchGame(tl.specs), events = [];
+    for (let t = tl.start - 2; t < tl.end + 1; t += 1 / 24) {
+      const lm = stood();
+      const due = game.active().find((q) => Math.abs(q.time - t) < 0.1);
+      if (due && t > due.time - 0.1) put(lm, { hand: 15, foot: 27, hip: 23, beam: 15 }[due.type], due.x, due.y);
+      events.push(...game.update(lm, A, t), ...game.expire(t));
+    }
+    const s = summarizeTouch(events);
+    ok(events.length === tl.specs.length && s.stars === 5, `touch ${d}: hitting on the beat -> 5 stars`, `${s.percent}% of ${tl.specs.length}`);
+  }
+  {
+    const game = createTouchGame([{ index: 0, time: 3, type: 'hand', side: 1, spot: 1 }, { index: 1, time: 3.2, type: 'hip', side: 1, spot: 0 }]);
+    game.update(stood(), A, 2.5);
+    const [p, q] = game.active();
+    ok(q && Math.hypot(p.x - q.x, p.y - q.y) >= p.r + q.r, 'targets shown together do not overlap');
+  }
+  const big = buildTargets(makeConfig({ seed: 2, bpm: 136, difficulty: 'hard', length: 90 })).specs;
+  ok(big.every((s, i) => !['foot', 'hip'].includes(s.type) || !['foot', 'hip'].includes(big[i - 1]?.type)), 'never two foot/hip targets in a row');
+  ok([112, 124, 136].every((bpm) => buildTimeline(makeConfig({ seed: 1, bpm, difficulty: 'easy', length: 30 })).gap < 1.1), 'easy mode: a new pose about every second');
+}
+
+const easyMoves = MOVES.filter((m) => m.level === 1);
+ok(['headL', 'headR', 'hipL', 'hipR', 'stepL', 'stepR', 'squat'].every((id) => easyMoves.some((m) => m.id === id)), 'easy mode dances with head, hips and legs too');
+ok(accuracy(feat(MOVE_BY_ID.headL.keys[0]), MOVE_BY_ID.headR.keys[0], ['headX']) < 0.05 && accuracy(feat(MOVE_BY_ID.hipL.keys[0]), MOVE_BY_ID.hipR.keys[0], ['hipX']) < 0.05, 'head / hips to the wrong side score zero');
 
 document.querySelector('#log').textContent = log.join('\n');
 document.querySelector('#sum').textContent = `${pass} passed, ${fail} failed`;
