@@ -1,11 +1,15 @@
 // Short original sound effects synthesised with WebAudio (no recordings).
-let ctx = null;
+let ctx = null, out = null;
 
 /** Call from a tap, so the browser allows sound later. */
 export function unlock() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
-  ctx ||= new AC();
+  if (!ctx) {
+    ctx = new AC();
+    out = ctx.createDynamicsCompressor(); // keeps the loud effects from crackling
+    out.connect(ctx.destination);
+  }
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   return ctx;
 }
@@ -15,7 +19,7 @@ function note(at, freq, dur, type = 'triangle', peak = 0.25, to = freq) {
   o.type = type;
   o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
   g.gain.setValueAtTime(peak, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur);
+  o.connect(g); g.connect(out); o.start(t); o.stop(t + dur);
 }
 
 function noise(at, dur, peak, freq) {
@@ -24,11 +28,13 @@ function noise(at, dur, peak, freq) {
   const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
   s.buffer = buf; f.type = 'bandpass'; f.frequency.value = freq;
   g.gain.setValueAtTime(peak, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  s.connect(f); f.connect(g); g.connect(ctx.destination); s.start(t);
+  s.connect(f); f.connect(g); g.connect(out); s.start(t);
 }
 
 const SOUNDS = {
-  hit() { note(0, 880, 0.12, 'sine', 0.3, 1320); note(0.05, 1760, 0.14, 'triangle', 0.12); },
+  // "ตึ้ง!" a drum thump with a bright bell on top, loud enough to be heard over a song
+  hit() { note(0, 220, 0.25, 'sine', 0.9, 55); noise(0, 0.06, 0.9, 1800); note(0, 660, 0.1, 'square', 0.25, 330); note(0.03, 1568, 0.3, 'triangle', 0.45); },
+  clap() { for (const at of [0, 0.018, 0.036]) noise(at, 0.1, 1, 1500); note(0.03, 1568, 0.25, 'triangle', 0.3); },
   swipe() { noise(0, 0.22, 0.5, 2500); note(0, 500, 0.2, 'sawtooth', 0.08, 1800); },
   drumroll() { for (let i = 0; i < 34; i++) noise(i * 0.05, 0.07, 0.15 + i * 0.012, 260); },
   fanfare() {

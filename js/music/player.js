@@ -85,6 +85,7 @@ export function createBeat(bpm, name) {
   }
   const mark = () => { heard = ctx.currentTime; heardAt = performance.now() / 1000; };
   return {
+    duck() { const t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(0.2, t); out.gain.linearRampToValueAtTime(0.5, t + 0.35); },
     unlock() { ctx.resume().catch(() => {}); }, // call from a tap; the song starts later
     play() {
       ctx.resume().catch(() => {}); // never waited for: a blocked browser may not answer
@@ -159,7 +160,14 @@ export async function createYouTube(host, videoId, { onError, onState } = {}) {
     clockPerf = now;
     return { time: clockMedia, running };
   }
+  let loud = null, duckTimer = null;
   return {
+    // lower the song for a moment so the hit sound is heard (iPhone and iPad ignore volume changes)
+    duck() {
+      if (!player.getVolume || !player.setVolume) return;
+      loud ??= player.getVolume(); player.setVolume(Math.round(loud * 0.4));
+      clearTimeout(duckTimer); duckTimer = setTimeout(() => { player.setVolume?.(loud); loud = null; }, 280);
+    },
     play() { player.playVideo(); },
     pause() { player.pauseVideo(); },
     restart(at) { seek = { at, since: performance.now() }; player.seekTo(at, true); clockMedia = at; clockPerf = 0; lastRaw = -1; },
@@ -168,6 +176,6 @@ export async function createYouTube(host, videoId, { onError, onState } = {}) {
     playing() { return sync().running; },
     ended() { return player.getPlayerState() === 0; },
     duration() { return player.getDuration() || 0; },
-    destroy() { try { player.destroy(); } catch { /* already gone */ } host.textContent = ''; },
+    destroy() { clearTimeout(duckTimer); try { player.destroy(); } catch { /* already gone */ } host.textContent = ''; },
   };
 }
