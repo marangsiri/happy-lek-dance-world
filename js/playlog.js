@@ -27,6 +27,30 @@ export async function counts() {
   } catch { return null; }
 }
 
+let ranks = false; // the script can keep scores (an older one would write them as plays)
+
+/** The teacher's history for one day ('' = today). { ok } or { ok: false, error: 'code'|'locked'|'off'|'old'|'net' } */
+export async function admin(code, day) {
+  // an older script would write this request into the sheet as a game: ask what it understands first
+  const first = await counts();
+  if (!first) return { ok: false, error: 'net' };
+  if (!first.admin) return { ok: false, error: 'old' };
+  try {
+    return await (await fetch(URL_, { method: 'POST', body: JSON.stringify({ kind: 'admin', code, day }) })).json();
+  } catch { return { ok: false, error: 'net' }; }
+}
+
+/** A finished round with its score. */
+export function scored(name, game, song, round, s) {
+  if (!ranks) return;
+  fetch(URL_, { method: 'POST', mode: 'no-cors', keepalive: true, body: JSON.stringify({ kind: 'score', name, game, song, round: `${round}:${device()}`, points: s.points, percent: s.percent, stars: s.stars }) }).catch(() => {});
+}
+
+/** { today: [[name, points, bestPercent, rounds]], all: [...] } or null */
+export async function board() {
+  try { const r = await (await fetch(`${URL_}?page=board`)).json(); return r.ok && Array.isArray(r.all) ? r : null; } catch { return null; }
+}
+
 // "Who is online": a small signal while the game is open, answered with the nicknames of everyone
 // else who is here. Only started once the script says it understands it (an older script would write
 // every signal into the sheet as a game).
@@ -37,6 +61,7 @@ export const now = () => beat();
 export async function watch(status, show) {
   const first = await counts();
   if (!first || first.online === undefined) return;
+  ranks = !!first.ranks;
   let last = 0;
   const send = async (gone) => {
     const s = status();
