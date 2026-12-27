@@ -330,3 +330,41 @@ input[type=text]{font:400 1rem Mitr,system-ui,sans-serif;border-radius:14px;bord
 /* nothing may sit on top of a YouTube player, so during those rounds the button moves up */
 body:has(.play.hasyt) .whoin{bottom:auto;top:6px;left:96px;flex-direction:column-reverse}
 body:has(.play.hasyt) .whoin button{font-size:.72rem;padding:2px 8px}
+
+/* ranking */
+.whoin button.rankbtn{border-color:var(--yellow);background:rgba(50,30,5,.92);box-shadow:0 0 12px rgba(255,210,63,.5)}
+.whoin button[hidden]{display:none}
+.board{margin:auto;width:min(440px,92vw);max-height:84dvh;border:3px solid var(--yellow);border-radius:20px;background:#160d52;color:#fff;font-family:Mitr,system-ui;text-align:center;padding:14px}
+.board::backdrop{background:rgba(3,2,20,.75)}
+.board h2{margin:0 0 8px;color:var(--yellow)}
+.board button{font:600 .9rem Mitr,system-ui;border:2px solid #fff;border-radius:99px;background:transparent;color:#fff;padding:4px 16px;margin:2px;cursor:pointer}
+.board button[aria-pressed=true]{background:var(--yellow);border-color:var(--yellow);color:#211}
+.board ol{list-style:none;margin:8px 0;padding:0;text-align:left}
+.board li{display:grid;grid-template-columns:2.2em 1fr auto;gap:0 8px;align-items:center;padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.18)}
+.board li>b{grid-row:span 2;font-size:1.25rem;text-align:center}
+.board li span{overflow-wrap:anywhere}
+.board li em{font-style:normal;font-weight:600;color:var(--yellow)}
+.board li small{grid-column:2/4;opacity:.75}
+.board .small{font-size:.8rem;opacity:.75}
+
+/* teacher window */
+.whoin button.admbtn{border-color:#c9b8ff;background:rgba(28,16,70,.92);box-shadow:none}
+body:has(.screen-play) .whoin .rankbtn,body:has(.screen-play) .whoin .admbtn{display:none}
+.board.admin{width:min(680px,96vw);font-size:.9rem}
+.admin [hidden]{display:none}
+.admin input{font:inherit;font-size:1rem;padding:6px 10px;border-radius:10px;border:2px solid var(--yellow);margin:2px;max-width:12em}
+.admin .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.admin .cards>div{border:1px solid rgba(255,255,255,.3);border-radius:12px;padding:6px}
+.admin .cards b{display:block;font-size:1.7rem;color:var(--yellow)}
+.admin h3{margin:14px 0 6px;font-size:1rem;color:var(--yellow);text-align:left}
+.admin table{width:100%;border-collapse:collapse;text-align:left}
+.admin td,.admin th{border-bottom:1px solid rgba(255,255,255,.18);padding:5px 6px;overflow-wrap:anywhere}
+.admin tr.day{cursor:pointer}
+.admin tr.day:hover,.admin tr.day:focus{background:rgba(255,210,63,.18)}
+/* the corner buttons sit in one row, with room kept under the page so they cover nothing */
+.whoin{flex-flow:row wrap;align-items:flex-end;right:8px}
+.whoin ul,.whoin .hello{order:-1;flex-basis:100%;justify-self:start}
+body:has(.whoin:not([hidden])) #app{padding-bottom:52px}
+body:has(.play.hasyt) .whoin{right:auto;flex-direction:row}
+@media (max-width:600px){.whoin button{font-size:.75rem;padding:4px 9px}.admin td,.admin th{padding:5px 3px;font-size:.78rem}}
+.admin th{white-space:nowrap}
