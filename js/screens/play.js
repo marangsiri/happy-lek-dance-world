@@ -399,6 +399,11 @@ export function playScreen({ app, session, go }, header) {
 
   function conclude(result) {
     session.result = result;
+    // only players who typed a name appear in the ranking
+    const named = room ? session.nick : session.match?.current.name;
+    if (result.summary.valid && named && !/^ผู้เล่น \d$/.test(named)) {
+      playlog.scored(named, touch ? 'AR ต่อยบล็อก' : 'เต้นตามโค้ช', song.name || song.videoId, result.config.matchId, result.summary);
+    }
     if (!room) { go('result'); return; }
     claimReward(result.config.matchId, result.songKey, result.summary);
     room.final(result.summary);
