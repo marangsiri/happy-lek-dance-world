@@ -1,6 +1,7 @@
 import { el, button, confetti, dancerImg } from '../ui.js';
 import { state, claimReward, levelFor } from '../economy/store.js';
 import * as sfx from '../music/sfx.js';
+import * as account from '../account.js';
 
 export function resultScreen({ app, session, go }, header) {
   const r = session.result;
@@ -25,6 +26,7 @@ export function resultScreen({ app, session, go }, header) {
   // each finished turn is recorded once, even if this screen is drawn again
   if (match && !r.recorded) { r.recorded = true; r.name = match.current?.name; match.record(s); }
   const reward = claimReward(r.config.matchId, r.songKey, s);
+  account.sync();
   const win = s.stars >= 3;
 
   const viewer = el('div', { class: 'viewer podium' }, dancerImg(state().character, win ? 'win' : s.stars ? 'ok' : 'rest'));

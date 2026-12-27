@@ -11,6 +11,7 @@ import { createTouchLayer } from './touch-layer.js';
 import { NEUTRAL, mirrorPose, lerpPose } from '../dance/moves.js';
 import { state, save, rememberSong, claimReward } from '../economy/store.js';
 import * as playlog from '../playlog.js';
+import * as account from '../account.js';
 
 const MILESTONES = { 5: 'NICE MOVES!', 10: 'ON FIRE!', 20: 'DANCE MASTER!', 30: 'UNSTOPPABLE!', 50: 'LEGENDARY!', 100: 'DANCE GOD!' };
 const BADGE = { 'PERFECT!': 'perfect', 'AMAZING!': 'amazing', 'EXCELLENT!': 'excellent', 'GREAT!': 'great', 'GOOD!': 'good' };
@@ -406,6 +407,7 @@ export function playScreen({ app, session, go }, header) {
     }
     if (!room) { go('result'); return; }
     claimReward(result.config.matchId, result.songKey, result.summary);
+    account.sync();
     room.final(result.summary);
     go('room');
   }
