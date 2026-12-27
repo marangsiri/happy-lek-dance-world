@@ -28,7 +28,7 @@ function lock() { asked++; panel.hidden = true; gate.hidden = false; body.replac
 const table = (head, rows, pick) => el('table', {}, [
   el('tr', {}, head.map((h) => el('th', {}, h))),
   ...(rows.length ? rows.map((r) => el('tr', pick ? { class: 'day', tabindex: '0', onclick: () => pick(r),
-    onkeydown: (e) => { if (e.key === 'Enter') pick(r); } } : {}, r.map((v) => el('td', {}, String(v)))))
+    onkeydown: (e) => { if (e.key === 'Enter') pick(r); } } : {}, r.map((v) => el('td', {}, v instanceof Node ? v : String(v)))))
     : [el('tr', {}, el('td', { colspan: String(head.length) }, 'ยังไม่มี'))]),
 ]);
 const ranked = (list) => list.map((p, i) => [['🥇', '🥈', '🥉'][i] || i + 1, p[0], Number(p[1]).toLocaleString(), p[2], p[3]]);
@@ -44,20 +44,25 @@ function show(d) {
     el('h3', {}, '🏅 ผู้เล่นยอดเยี่ยมของวันที่เลือก'), table(HEAD, ranked(d.best)),
     el('h3', {}, '🏆 ผู้เล่นยอดเยี่ยมตลอดกาล'), table(HEAD, ranked(d.champs)),
     el('h3', {}, '🟢 ใครกำลังออนไลน์'), table(['ชื่อ', 'กำลังทำอะไร', 'เข้ามา (นาที)'], d.online),
+    ...(d.accounts ? [el('h3', {}, '🔑 ผู้เล่นที่ตั้งรหัส (กดรีเซ็ตเมื่อลืมรหัส)'),
+      table(['ชื่อ', 'สถานะ', 'เข้าล่าสุด', ''], d.accounts.map(([name, status, last]) => [name, status, last,
+        el('button', { type: 'button', onclick: () => {
+          if (confirm(`รีเซ็ตรหัสของ “${name}” ?\nเจ้าของชื่อต้องตั้งรหัสใหม่ คะแนนยังอยู่`)) load(code, false, name);
+        } }, 'รีเซ็ตรหัส')]))] : []),
   );
 }
 
-async function load(withCode, quiet) {
+async function load(withCode, quiet, reset) {
   const mine = ++asked;
   if (!quiet) msg.textContent = 'กำลังโหลด…';
-  const d = await playlog.admin(withCode, day);
+  const d = await playlog.admin(withCode, day, reset);
   if (mine !== asked) return; // a newer request (or leaving) has taken over
   if (!d.ok) {
     if (d.error === 'code' || d.error === 'locked') { keep(''); lock(); }
     msg.textContent = ERRORS[d.error] || ERRORS.net;
     return;
   }
-  keep(withCode); msg.textContent = ''; input.value = '';
+  keep(withCode); msg.textContent = reset ? `รีเซ็ตรหัสของ ${reset} แล้ว` : ''; input.value = '';
   gate.hidden = true; panel.hidden = false; show(d);
 }
 

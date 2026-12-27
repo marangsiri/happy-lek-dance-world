@@ -12,6 +12,7 @@ import { roomScreen, leaveRoom } from './screens/room.js';
 import * as sfx from './music/sfx.js';
 import * as playlog from './playlog.js';
 import * as whoin from './whoin.js';
+import * as account from './account.js';
 import { createMatch, MAX_PLAYERS } from './economy/match.js';
 import { $, el, button, partyLogo, dancerImg } from './ui.js';
 
@@ -132,16 +133,27 @@ const SCREENS = {
       return row;
     };
     const players = () => {
+      const me = playlog.me();
+      if (me) session.names[0] = me.name;
+      // shown only once the script behind it knows how to keep accounts
+      const sign = button(me ? `👤 ${me.name} · ดูประวัติของฉัน` : '👤 ตั้งรหัส / เข้าสู่ระบบ (จำคะแนนได้ทุกเครื่อง)', account.openAccount, me ? 'blue' : 'pink', me ? {} : { hidden: '' });
+      if (!me) playlog.counts().then((c) => { if (c?.accounts) sign.hidden = false; });
       const fields = el('div', { class: 'names' });
       const draw = () => fields.replaceChildren(...Array.from({ length: session.count }, (_, i) => {
         const box = el('input', { type: 'text', maxlength: '14', placeholder: `ชื่อผู้เล่นคนที่ ${i + 1}`, 'aria-label': `ชื่อผู้เล่นคนที่ ${i + 1}`, autocomplete: 'off',
           oninput: (e) => { session.names[i] = e.target.value; } });
         box.value = session.names[i];
-        return box;
+        if (!i) return box;
+        // players 2-4 type their own PIN, so their turn counts for their own name
+        const pinBtn = button(playlog.tokenFor(session.names[i]) ? '✅ มีรหัส' : '🔑 รหัส',
+          () => account.openFriend(session.names[i], (n) => { session.names[i] = n; draw(); }), 'blue', { hidden: '' });
+        playlog.counts().then((c) => { if (c?.accounts) pinBtn.hidden = false; });
+        return el('div', { class: 'row' }, [box, pinBtn]);
       }));
       draw();
       return el('div', { class: 'panel players' }, [
         el('h2', {}, '👥 ลงชื่อผู้เล่น (ผลัดกันเต้น)'),
+        sign,
         chips(Array.from({ length: MAX_PLAYERS }, (_, i) => [i + 1, `${i + 1} คน`]), session.count, (v) => { session.count = v; draw(); }),
         fields,
       ]);
@@ -325,7 +337,15 @@ const SCREENS = {
 };
 
 document.body.classList.toggle('reduce', state().settings.reduceMotion);
+// signing in or out changes the name and the coins on the screen behind
+account.onChange(() => {
+  const name = playlog.me()?.name || '';
+  if (name !== shownName) { shownName = name; session.names[0] = session.nick = name; playlog.now(); if (['screen-song', 'screen-home'].includes(app.className)) go(app.className.slice(7)); }
+});
+let shownName = playlog.me()?.name || '';
+session.names[0] = session.nick = shownName;
 go('home');
+account.sync();
 // an invite link (?room=12345) opens the join form with the code filled in
 const invited = new URLSearchParams(location.search).get('room');
 if (/^\d{5}$/.test(invited || '')) { session.invite = invited; go('room'); }
