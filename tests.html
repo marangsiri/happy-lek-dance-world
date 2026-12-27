@@ -259,6 +259,56 @@ ok(accuracy(feat(MOVE_BY_ID.headL.keys[0]), MOVE_BY_ID.headR.keys[0], ['headX'])
   beat.destroy(); window.AudioContext = Real;
 }
 
+// ----- player accounts: the real Apps Script file against an in-memory spreadsheet -----
+{
+  const code = await (await fetch('./tools/AppsScript-player-log.gs', { cache: 'no-store' })).text();
+  const sheets = {}, props = {}, cache = {};
+  const sheet = () => { const rows = []; return { rows,
+    appendRow(r) { rows.push(r.map(String)); }, setFrozenRows() {}, getLastRow: () => rows.length,
+    getDataRange: () => ({ getDisplayValues: () => rows.map((r) => [...r]) }),
+    getRange: (row, col, h, w) => ({ setNumberFormat() { return this; }, setNumberFormats() { return this; },
+      setValues(v) { v.forEach((line, i) => { const r = rows[row - 1 + i] ||= []; line.forEach((x, j) => { r[col - 1 + j] = String(x); }); }); } }) }; };
+  const book = { getSheetByName: (n) => sheets[n], insertSheet: (n) => (sheets[n] = sheet()) };
+  let uuid = 0;
+  // a stand-in digest: only has to differ when the text or the key differs
+  const digest = (t, k) => { let h = 2166136261; for (const c of `${k}|${t}`) h = Math.imul(h ^ c.codePointAt(0), 16777619); return [String(h >>> 0)]; };
+  const gas = new Function('SpreadsheetApp', 'CacheService', 'PropertiesService', 'Utilities', 'LockService', 'ContentService', 'HtmlService',
+    `${code.replace("var ADMIN_CODE = '';", "var ADMIN_CODE = 'test-admin';")}; return { doPost, doGet };`)(
+    { getActiveSpreadsheet: () => book }, { getScriptCache: () => ({ get: (k) => cache[k] ?? null, put: (k, v) => { cache[k] = v; } }) },
+    { getScriptProperties: () => ({ getProperty: (k) => props[k], setProperty: (k, v) => { props[k] = v; } }) },
+    { getUuid: () => `u${++uuid}`, computeHmacSha256Signature: digest, base64Encode: (a) => a.join(), Charset: { UTF_8: 1 },
+      formatDate: (d, tz, f) => (f === 'yyyy-MM-dd' ? '2026-12-27' : '10:00:00') },
+    { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    { createTextOutput: (s) => ({ setMimeType: () => JSON.parse(s) }), MimeType: { JSON: 1 } }, {});
+  const post = (d) => gas.doPost({ postData: { contents: JSON.stringify(d) } });
+  const score = (name, token, round, points = 1000) => post({ kind: 'score', name, token, round, game: 'AR', song: 'S', points, percent: 80, stars: 4, device: 'a' });
+
+  const a = post({ kind: 'register', name: 'ทดสอบ หนึ่ง', pin: '4071', save: { dc: 75, xp: 100, character: 'mint', best: { s: 80 } } });
+  ok(a.ok && a.token && a.save.dc === 75, 'account: a new name is created and keeps the progress on the device');
+  const stored = sheets['บัญชีผู้เล่น'].rows[1];
+  ok(!stored.includes('4071') && stored[1] && stored[2] && !JSON.stringify(a).includes(stored[2]) && !JSON.stringify(a).includes(stored[1]), 'account: the PIN is not stored; hash and salt are never sent back');
+  ok(post({ kind: 'register', name: 'ทดสอบ  หนึ่ง', pin: '1111' }).error === 'taken', 'account: a taken name (also with other spacing) is refused');
+  ok(post({ kind: 'login', name: 'ทดสอบ หนึ่ง', pin: '9999' }).error === 'wrong' && post({ kind: 'login', name: 'ไม่มี', pin: '1111' }).error === 'none' && post({ kind: 'register', name: 'x', pin: '12' }).error === 'pin', 'account: wrong PIN, unknown name and short PIN are refused');
+  score('ทดสอบ หนึ่ง', a.token, 'r1', 5000); score('ทดสอบ หนึ่ง', 'fake', 'r2', 9000);
+  const names = sheets['คะแนน'].rows.slice(1).map((r) => r[2]);
+  ok(names.join() === 'ทดสอบ หนึ่ง,ทดสอบ หนึ่ง (แขก)', 'account: a score without the ticket is kept apart as a guest', names.join());
+  const b = post({ kind: 'login', name: ' ทดสอบ หนึ่ง ', pin: '4071', save: { dc: 9999 } });
+  ok(b.ok && b.save.dc === 75 && b.save.character === 'mint' && b.save.best.s === 80, 'account: another device gets the progress back, not the other way round');
+  ok(b.stats.points === 5000 && b.stats.rounds === 1 && b.stats.rank === 2 && b.stats.recent.length === 1, 'account: history, points and rank come back', JSON.stringify(b.stats));
+  const c = post({ kind: 'me', name: 'ทดสอบ หนึ่ง', token: b.token, save: { dc: 150, xp: 50, best: { s: 60, t: 70 } } });
+  ok(c.save.dc === 150 && c.save.xp === 100 && c.save.best.s === 80 && c.save.best.t === 70, 'account: two devices merge, nothing goes down');
+  ok(post({ kind: 'me', name: 'ทดสอบ หนึ่ง', token: 'fake' }).error === 'out', 'account: a made-up ticket is refused');
+  post({ name: 'ทดสอบ หนึ่ง', token: b.token, game: 'AR', song: 'S', device: 'a' }); post({ name: 'ทดสอบ หนึ่ง', token: b.token, game: 'AR', song: 'S', device: 'b' });
+  ok(gas.doGet({ parameter: {} }).all.people === 1, 'counting: the same player on two devices is one person');
+  const tries = Array.from({ length: 6 }, () => post({ kind: 'login', name: 'ทดสอบ หนึ่ง', pin: '0000' }).error);
+  ok(tries.join() === 'wrong,wrong,wrong,wrong,locked,locked' && post({ kind: 'login', name: 'ทดสอบ หนึ่ง', pin: '4071' }).error === 'locked', 'account: five wrong PINs lock the name, even for the right PIN');
+  ok(post({ kind: 'admin', code: 'nope', reset: 'ทดสอบ หนึ่ง' }).ok === false && stored[2] === sheets['บัญชีผู้เล่น'].rows[1][2], 'reset: needs the admin code');
+  const r = post({ kind: 'admin', code: 'test-admin', reset: 'ทดสอบ หนึ่ง' });
+  ok(r.ok && r.accounts[0][1] === 'รอตั้งรหัสใหม่' && post({ kind: 'me', name: 'ทดสอบ หนึ่ง', token: b.token }).error === 'out', 'reset: the old ticket stops working');
+  const d = post({ kind: 'register', name: 'ทดสอบ หนึ่ง', pin: '2580', save: {} });
+  ok(d.ok && d.save.dc === 150 && d.stats.points === 5000, 'reset: a new PIN keeps coins and score');
+}
+
 document.querySelector('#log').textContent = log.join('\n');
 document.querySelector('#sum').textContent = `${pass} passed, ${fail} failed`;
 </script></body></html>
