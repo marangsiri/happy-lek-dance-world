@@ -368,3 +368,14 @@ body:has(.whoin:not([hidden])) #app{padding-bottom:52px}
 body:has(.play.hasyt) .whoin{right:auto;flex-direction:row}
 @media (max-width:600px){.whoin button{font-size:.75rem;padding:4px 9px}.admin td,.admin th{padding:5px 3px;font-size:.78rem}}
 .admin th{white-space:nowrap}
+
+/* sign in with a nickname and a 4-digit PIN */
+.account form{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.account input{font:400 1.05rem Mitr,system-ui,sans-serif;text-align:center;border-radius:14px;border:2px solid var(--cyan);padding:9px 12px;background:#fff;color:#0a1440}
+.account table{width:100%;border-collapse:collapse;font-size:.85rem;margin:8px 0}
+.account td,.account th{border-bottom:1px solid rgba(255,255,255,.2);padding:4px}
+.account .cards{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.account .cards div{border:1px solid rgba(255,255,255,.3);border-radius:12px;padding:6px}
+.account .cards b{display:block;font-size:1.4rem;color:var(--yellow)}
+.players .names .row{flex-wrap:nowrap;align-items:center}
+.players .names .row input{flex:1;min-width:0}
