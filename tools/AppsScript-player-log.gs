@@ -1,5 +1,7 @@
 // DANCE PARTY: บันทึกว่าใครเข้ามาเล่นเมื่อไร (ชื่อเล่น เวลา เกม เพลง) ไม่มีภาพหรือเสียง
 // รายชื่ออยู่ในชีตของเจ้าของเท่านั้น ลิงก์สาธารณะตอบกลับแค่ "จำนวน"
+// บัญชีผู้เล่น: ชื่อเล่น + รหัส 4 หลัก เก็บเป็น hash + salt ในชีต "บัญชีผู้เล่น" ไม่เก็บและไม่ส่งรหัสกลับ
+// ครูรีเซ็ตรหัสที่ลืมได้จากเมนู DANCE PARTY ในชีต หรือปุ่มแอดมินในเกม (คะแนนเดิมยังอยู่)
 var SHEET = 'ผู้เล่น';
 var TZ = 'Asia/Bangkok';
 // รหัสของหน้าครู (ใส่ค่าจริงในตัวแก้ Apps Script เท่านั้น ห้ามใส่ในสำเนาที่ขึ้น GitHub) ว่าง = ปิดหน้าครู
@@ -67,6 +69,7 @@ function num_(v, max) { v = Math.round(Number(v)); return v > 0 ? Math.min(v, ma
 function score_(d) {
   var name = clean_(d.name).trim();
   if (!name) return;
+  name = owned_(name, d.token);
   // ส่งซ้ำรอบเดิมไม่นับ
   var cache = CacheService.getScriptCache(), key = 'r:' + clean_(d.round) + name;
   if (cache.get(key)) return;
@@ -80,16 +83,145 @@ function score_(d) {
 }
 
 // อันดับ: รวมคะแนนของชื่อเดียวกัน คืน [ชื่อ, คะแนนสะสม, เปอร์เซ็นต์ดีที่สุด, จำนวนรอบ]
-function board_(rows) {
+function ranking_(rows) {
   var by = {};
   rows.forEach(function (r) {
-    var k = 'n:' + String(r[2]).toLowerCase(), p = by[k] || (by[k] = [r[2], 0, 0, 0]);
+    var k = 'n:' + nameKey_(r[2]), p = by[k] || (by[k] = [r[2], 0, 0, 0]);
     p[1] += Number(String(r[5]).replace(/,/g, '')) || 0;
     p[2] = Math.max(p[2], Number(r[6]) || 0);
     p[3]++;
   });
   return Object.keys(by).map(function (k) { return by[k]; })
-    .sort(function (a, b) { return b[1] - a[1] || b[2] - a[2]; }).slice(0, 20);
+    .sort(function (a, b) { return b[1] - a[1] || b[2] - a[2]; });
+}
+function board_(rows) { return ranking_(rows).slice(0, 20); }
+
+// ---- บัญชีผู้เล่น ----
+var LOCK_EVERY = 5; // ใส่รหัสผิดครบทุก 5 ครั้ง ล็อกชื่อนั้น 10 นาที (ครบ 15 ครั้งขึ้นไป ล็อก 24 ชั่วโมง)
+
+// ชื่อเดียวกันแม้พิมพ์ตัวใหญ่เล็กหรือเว้นวรรคต่างกัน
+function nameKey_(v) { return String(v || '').normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase(); }
+
+function accountSheet_() {
+  var book = SpreadsheetApp.getActiveSpreadsheet();
+  var s = book.getSheetByName('บัญชีผู้เล่น');
+  if (!s) {
+    s = book.insertSheet('บัญชีผู้เล่น');
+    s.appendRow(['ชื่อผู้เล่น', 'salt', 'hash', 'สร้างเมื่อ', 'เข้าล่าสุด', 'ผิดติดกัน', 'ล็อกถึง', 'ข้อมูลเกม']);
+    s.setFrozenRows(1);
+    s.getRange('A:H').setNumberFormat('@');
+  }
+  return s;
+}
+function find_(name) {
+  var key = nameKey_(name), rows = accountSheet_().getDataRange().getDisplayValues();
+  for (var i = 1; i < rows.length; i++) {
+    if (nameKey_(rows[i][0]) === key) return { row: i + 1, name: rows[i][0], salt: rows[i][1], hash: rows[i][2], wrong: Number(rows[i][5]) || 0, until: Number(rows[i][6]) || 0, save: rows[i][7] };
+  }
+  return null;
+}
+function put_(row, col, values) { accountSheet_().getRange(row, col, 1, values.length).setNumberFormat('@').setValues([values.map(String)]); }
+
+// กุญแจลับของสคริปต์ สร้างเองครั้งแรก ไม่อยู่ในชีต จึงเดารหัสจากชีตอย่างเดียวไม่ได้
+function secret_() {
+  var p = PropertiesService.getScriptProperties(), v = p.getProperty('SECRET');
+  if (!v) { v = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('SECRET', v); }
+  return v;
+}
+function hmac_(text) { return Utilities.base64Encode(Utilities.computeHmacSha256Signature(text, secret_(), Utilities.Charset.UTF_8)); }
+function hashPin_(salt, pin) { return hmac_('pin|' + salt + '|' + pin); }
+// ตั๋วที่เครื่องผู้เล่นเก็บไว้แทนรหัส เปลี่ยนรหัสหรือรีเซ็ตแล้วตั๋วเก่าใช้ไม่ได้
+function token_(a) { return hmac_('token|' + nameKey_(a.name) + '|' + a.hash); }
+function valid_(a, token) { return !!(a && a.hash && token && String(token) === token_(a)); }
+// ชื่อที่มีรหัสแล้ว แต่คนส่งไม่มีตั๋ว = บันทึกเป็นแขก ไม่ปนกับเจ้าของชื่อ
+function owned_(name, token) {
+  var a = find_(name);
+  if (!a || !a.hash) return name;
+  return valid_(a, token) ? a.name : name + ' (แขก)';
+}
+
+// เก็บเฉพาะค่าที่เกมรู้จัก และรวมแบบเอาค่ามากกว่า เล่นสองเครื่องสลับกันจึงไม่หาย
+function merge_(old, fresh) {
+  old = old || {}; fresh = fresh || {};
+  var out = { dc: Math.max(num_(old.dc, 1e7), num_(fresh.dc, 1e7)), xp: Math.max(num_(old.xp, 1e7), num_(fresh.xp, 1e7)), character: '', best: {} };
+  out.character = /^[a-z]{1,12}$/.test(fresh.character) ? fresh.character : /^[a-z]{1,12}$/.test(old.character) ? old.character : 'star';
+  [old.best || {}, fresh.best || {}].forEach(function (b) {
+    Object.keys(b).forEach(function (k) {
+      var key = String(k).slice(0, 80), v = num_(b[k], 100);
+      if (v && (out.best.hasOwnProperty(key) || Object.keys(out.best).length < 200)) out.best[key] = Math.max(out.best.hasOwnProperty(key) ? out.best[key] : 0, v);
+    });
+  });
+  return out;
+}
+function stored_(a) { try { return JSON.parse(a.save || '{}'); } catch (e) { return {}; } }
+
+// ประวัติของเจ้าของบัญชีเอง
+function stats_(name) {
+  var key = nameKey_(name), all = scoreRows_(), rank = 0, mine = [0, 0, 0];
+  ranking_(all).some(function (p, i) { if (nameKey_(p[0]) !== key) return false; rank = i + 1; mine = [p[1], p[2], p[3]]; return true; });
+  var recent = all.filter(function (r) { return nameKey_(r[2]) === key; }).slice(-10).reverse()
+    .map(function (r) { return [r[0], r[3], r[4], Number(String(r[5]).replace(/,/g, '')) || 0, Number(r[6]) || 0]; });
+  var plays = rows_().filter(function (r) { return nameKey_(r[2]) === key; }).length;
+  return { rank: rank, points: mine[0], best: mine[1], rounds: mine[2], plays: plays, recent: recent };
+}
+
+function welcome_(a, save) {
+  put_(a.row, 8, [JSON.stringify(save)]);
+  put_(a.row, 5, [today_()]);
+  return { ok: true, name: a.name, token: token_(a), save: save, stats: stats_(a.name) };
+}
+
+// เรียกอยู่ภายใต้ Lock ของ doPost: สองเครื่องจองชื่อเดียวกันพร้อมกันไม่ได้ และนับครั้งที่ผิดได้ครบ
+function account_(d) {
+  var name = clean_(d.name).replace(/\s+/g, ' ').trim().slice(0, 14);
+  if (!name || name === 'ไม่ระบุชื่อ' || name === 'ยังไม่ลงชื่อ' || /\(แขก\)$/.test(name)) return { ok: false, error: 'name' };
+  var a = find_(name);
+  if (d.kind === 'me') {
+    if (!valid_(a, d.token)) return { ok: false, error: 'out' };
+    return welcome_(a, merge_(stored_(a), d.save));
+  }
+  var pin = String(d.pin || '');
+  if (!/^\d{4}$/.test(pin)) return { ok: false, error: 'pin' };
+  if (d.kind === 'register') {
+    if (a && a.hash) return { ok: false, error: 'taken' };
+    var salt = Utilities.getUuid(), hash = hashPin_(salt, pin);
+    var row = a ? a.row : accountSheet_().getLastRow() + 1;
+    put_(row, 1, [a ? a.name : name, salt, hash, today_(), today_(), 0, 0]);
+    return welcome_({ row: row, name: a ? a.name : name, hash: hash }, merge_(a ? stored_(a) : {}, d.save));
+  }
+  if (!a) return { ok: false, error: 'none' };
+  if (!a.hash) return { ok: false, error: 'reset' };
+  if (Date.now() < a.until) return { ok: false, error: 'locked' };
+  if (hashPin_(a.salt, pin) !== a.hash) {
+    var wrong = a.wrong + 1, wait = wrong % LOCK_EVERY ? 0 : wrong >= 15 ? 86400000 : 600000;
+    put_(a.row, 6, [wrong, wait ? Date.now() + wait : 0]);
+    return { ok: false, error: wait ? 'locked' : 'wrong' };
+  }
+  put_(a.row, 6, [0, 0]);
+  return welcome_(a, merge_({}, stored_(a))); // เหรียญของคนที่ใช้เครื่องก่อนหน้าไม่ปนเข้าบัญชี
+}
+
+// เมนูในชีต สำหรับครูรีเซ็ตรหัสที่เด็กลืม
+function onOpen() { SpreadsheetApp.getUi().createMenu('DANCE PARTY').addItem('รีเซ็ตรหัสผู้เล่น', 'resetPinMenu').addToUi(); }
+function resetPinMenu() {
+  var ui = SpreadsheetApp.getUi(), r = ui.prompt('รีเซ็ตรหัสผู้เล่น', 'พิมพ์ชื่อเล่นของคนที่ลืมรหัส', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var a = find_(r.getResponseText());
+  if (!a) { ui.alert('ไม่พบชื่อนี้'); return; }
+  reset_(a.name);
+  ui.alert('รีเซ็ตแล้ว ให้ ' + a.name + ' เข้าเกมด้วยชื่อเดิมแล้วตั้งรหัสใหม่ คะแนนยังอยู่');
+}
+
+// ครูรีเซ็ตรหัส: ลบ hash ผู้เล่นตั้งรหัสใหม่ด้วยชื่อเดิมได้ คะแนนและข้อมูลเกมยังอยู่
+function reset_(name) {
+  var a = find_(name);
+  if (!a) return;
+  put_(a.row, 2, ['', '']);
+  put_(a.row, 6, [0, 0]);
+}
+function accounts_() {
+  return accountSheet_().getDataRange().getDisplayValues().slice(1).filter(function (r) { return r[0]; })
+    .map(function (r) { return [r[0], r[2] ? 'มีรหัส' : 'รอตั้งรหัสใหม่', r[4]]; });
 }
 
 function doPost(e) {
@@ -100,10 +232,11 @@ function doPost(e) {
     if (d.kind === 'ping') { ping_(d); return json_({ ok: true, who: who_() }); }
     if (d.kind === 'score') { score_(d); return json_({ ok: true }); }
     if (d.kind === 'admin') return json_(admin_(d));
+    if (d.kind === 'register' || d.kind === 'login' || d.kind === 'me') return json_(account_(d));
     var now = new Date();
     var s = sheet_();
     var row = [Utilities.formatDate(now, TZ, 'yyyy-MM-dd'), Utilities.formatDate(now, TZ, 'HH:mm:ss'),
-      clean_(d.name) || 'ไม่ระบุชื่อ', clean_(d.game), clean_(d.song), clean_(d.device)];
+      clean_(d.name).trim() ? owned_(clean_(d.name).trim(), d.token) : 'ไม่ระบุชื่อ', clean_(d.game), clean_(d.song), clean_(d.device)];
     s.getRange(s.getLastRow() + 1, 1, 1, row.length).setNumberFormat('@').setValues([row]);
     return json_({ ok: true });
   } finally { lock.releaseLock(); }
@@ -122,7 +255,7 @@ function doGet(e) {
   var rows = rows_();
   // ลิงก์สาธารณะ: จำนวน และชื่อเล่นของคนที่ออนไลน์ตอนนี้ (ไม่มีประวัติย้อนหลัง)
   var who = who_();
-  return json_({ ok: true, today: count_(onDay_(rows, today_())), all: count_(rows), online: who.length, who: who, ranks: true, admin: !!ADMIN_CODE });
+  return json_({ ok: true, today: count_(onDay_(rows, today_())), all: count_(rows), online: who.length, who: who, ranks: true, accounts: true, admin: !!ADMIN_CODE });
 }
 
 // ข้อมูลของหน้าครู เรียกจากหน้าเว็บผ่าน google.script.run และต้องมีรหัส
@@ -140,7 +273,10 @@ function admin_(d) {
     cache.put('wrong', String(wrong + 1), 600);
     return { ok: false, error: wrong + 1 >= MAX_WRONG ? 'locked' : 'code' };
   }
-  return report_(String(d.day || ''));
+  if (d.reset) reset_(String(d.reset));
+  var report = report_(String(d.day || ''));
+  report.accounts = accounts_();
+  return report;
 }
 
 // ชื่อลงท้าย _ = หน้าเว็บเรียกตรงไม่ได้
@@ -188,10 +324,10 @@ function teacherPage_(key) {
   return HtmlService.createHtmlOutput(html).setTitle('DANCE PARTY หน้าครู').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
-// คน = นับจากเครื่อง + ชื่อ ไม่ซ้ำ
+// คน = นับตามชื่อผู้เล่น (เปลี่ยนเครื่องก็ยังเป็นคนเดิม) คนที่ไม่ลงชื่อนับตามเครื่อง
 function count_(rows) {
   var people = {};
-  rows.forEach(function (r) { people[r[5] + '|' + r[2]] = 1; });
+  rows.forEach(function (r) { people[r[2] === 'ไม่ระบุชื่อ' ? 'd:' + r[5] : 'n:' + nameKey_(r[2])] = 1; });
   return { people: Object.keys(people).length, plays: rows.length };
 }
 
