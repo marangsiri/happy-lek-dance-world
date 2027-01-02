@@ -10,6 +10,7 @@ import { resultScreen } from './screens/result.js';
 import { podiumScreen } from './screens/podium.js';
 import { roomScreen, leaveRoom } from './screens/room.js';
 import * as sfx from './music/sfx.js';
+import * as voice from './music/voice.js';
 import * as playlog from './playlog.js';
 import * as whoin from './whoin.js';
 import * as account from './account.js';
@@ -242,7 +243,7 @@ const SCREENS = {
       // this tap is what lets the phone play sound when everyone is ready
       session.music?.destroy(); session.music = null;
       if (session.song.type === 'beat') { session.music = createBeat(session.song.bpm, session.song.name); session.music.unlock(); }
-      sfx.unlock();
+      sfx.unlock(); voice.unlock();
       next.disabled = true; room.ready();
       // the others have started: jump in now (unless being the last one ready already moved us)
       if (!dead && room.state.phase === 'playing') go('play');
@@ -331,6 +332,7 @@ const SCREENS = {
       el('p', { class: 'note' }, 'ถ้าเต้นตรงจังหวะแต่เกมบอกว่าช้า ให้เพิ่มค่านี้ (ลำโพงบลูทูธมักต้องเพิ่ม)'),
       toggle('skeleton', 'แสดงเส้นโครงกระดูกบนภาพกล้อง'),
       toggle('reduceMotion', 'ลดการเคลื่อนไหวและเอฟเฟกต์'),
+      voice.supported ? toggle('voice', '📣 เสียงพูดเชียร์ตอนเต้น และประกาศชื่อผู้ชนะ') : null,
       button('⛶ เต็มจอ', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch?.(() => {}), 'blue'),
     ]));
   },
