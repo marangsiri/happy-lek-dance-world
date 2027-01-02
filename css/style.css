@@ -379,3 +379,14 @@ body:has(.play.hasyt) .whoin{right:auto;flex-direction:row}
 .account .cards b{display:block;font-size:1.4rem;color:var(--yellow)}
 .players .names .row{flex-wrap:nowrap;align-items:center}
 .players .names .row input{flex:1;min-width:0}
+
+/* the spoken cheer, written in a speech bubble */
+.say{position:absolute;right:12px;bottom:96px;z-index:3;max-width:min(62%,340px);padding:8px 18px;border-radius:22px 22px 4px 22px;background:#fff;color:#6a1fc4;border:3px solid var(--pink);box-shadow:0 6px 20px rgba(0,0,0,.4);text-align:center;line-height:1.2;pointer-events:none;opacity:0}
+.say b{display:block;font-weight:600;font-size:clamp(1.05rem,2.6vw,1.7rem)}
+.say small{color:#b8246a;font-size:clamp(.8rem,1.5vw,1rem)}
+.say.show{animation:say 2.4s ease-out}
+.play.touch .say{right:auto;left:12px;bottom:14px;max-width:40%;border-radius:22px 22px 22px 4px}
+@keyframes say{0%{opacity:0;transform:scale(.5)}10%{opacity:1;transform:scale(1.08)}18%,82%{opacity:1;transform:none}100%{opacity:0;transform:none}}
+.reduce .say.show{animation:sayfade 2.4s}
+@media (prefers-reduced-motion:reduce){.say.show{animation:sayfade 2.4s}}
+@keyframes sayfade{0%,100%{opacity:0}10%,85%{opacity:1}}
