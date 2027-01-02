@@ -9,8 +9,9 @@ import { buildTimeline, makeConfig } from './js/dance/timeline.js';
 import { createExtractor, bodyCheck } from './js/pose/features.js';
 import { parseVideoId, createBeat } from './js/music/player.js';
 import { PICKS } from './js/music/picks.js';
+import { createCheer, winnerLine, spokenName } from './js/music/voice.js';
 import { claimReward, state } from './js/economy/store.js';
-import { createMatch } from './js/economy/match.js';
+import { createMatch, ranking } from './js/economy/match.js';
 import { createRoom, cleanSummary, cleanSetup } from './js/online/room.js';
 import { buildTargets, createTouchGame, summarizeTouch, LANE, HIT_DEPTH, project } from './js/dance/targets.js';
 
@@ -257,6 +258,27 @@ ok(accuracy(feat(MOVE_BY_ID.headL.keys[0]), MOVE_BY_ID.headR.keys[0], ['headX'])
   await new Promise((r) => setTimeout(r, 1600));
   ok(beat.now() > 1 && beat.playing() && !beat.audible(), 'stalled sound: the game keeps going (and scoring) and offers the tap button', beat.now().toFixed(2));
   beat.destroy(); window.AudioContext = Real;
+}
+
+// ----- spoken cheers and the winner announcement -----
+{
+  const first = () => createCheer({ random: () => 0 });
+  let c = first();
+  ok(c.next({ time: 0, good: false }) === null && c.next({ time: 1, good: true }) === null && c.next({ time: 2, good: true })?.th, 'cheer: two right beats in a row earn one, a wrong beat never does');
+  ok(c.next({ time: 3, good: true, great: true }) === null && c.next({ time: 9, good: true, great: true }), 'cheer: keeps quiet for six seconds so the song is heard');
+  c = first(); c.next({ time: 0, good: true, great: true });
+  ok(c.next({ time: 3, good: true, combo: 10 }).th === 'สเต็ปไฟลุก!' && c.next({ time: 4, good: true, combo: 20 }) === null, 'cheer: a combo bonus may come sooner, but not on top of the last one');
+  c = createCheer({ name: 'มะปราง' });
+  const lines = Array.from({ length: 30 }, (_, i) => c.next({ time: i * 7, good: true, great: true }));
+  ok(lines.every((l, i) => !i || l.th !== lines[i - 1].th) && lines[0].first === 'th' && lines[1].first === 'en', 'cheer: never the same line twice running; Thai and English take turns');
+  ok(lines[2].th.endsWith('คุณมะปราง!') && !/[ก-๙]/.test(lines[2].en), 'cheer: every third one says the name; no Thai name for the English voice', lines[2].th);
+  ok(createCheer({ name: 'ผู้เล่น 1' }).next({ time: 0, good: true, combo: 5 }).th === 'สเต็ปดีมาก!' && spokenName('ผู้เล่น 2') === '' && spokenName('🔥เล็ก★') === 'เล็ก', 'cheer: default names and emoji are not read out');
+  const s = (percent, valid = true) => ({ valid, percent, points: percent * 10 });
+  const say = (...p) => winnerLine(ranking(p.map(([name, summary]) => ({ name, summary }))));
+  ok(say(['แฮปปี้', s(60)], ['เล็ก', s(80)]).th === 'ผู้ชนะคือ คุณเล็ก! ยินดีด้วย!', 'winner: the name is announced', say(['แฮปปี้', s(60)], ['เล็ก', s(80)]).th);
+  ok(say(['Ann', s(80)], ['Bob', s(80)]).th.includes('คุณAnn กับ คุณBob') && say(['Ann', s(80)], ['Bob', s(10)]).en === 'The winner is Ann! Congratulations!', 'winner: a tie names both; English is ready too');
+  ok(say(['ผู้เล่น 2', s(80)], ['ก', s(1)]).th.includes('ผู้เล่นหมายเลข 2') && !say(['เล็ก', s(80)]).en.includes('เล็ก'), 'winner: a player without a name is called by number');
+  ok(say(['ก', s(0, false)], ['ข', s(0, false)]).th.includes('ยังไม่มีผู้ชนะ'), 'winner: nobody is announced when the camera could not judge');
 }
 
 // ----- player accounts: the real Apps Script file against an in-memory spreadsheet -----
