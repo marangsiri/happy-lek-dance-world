@@ -4,6 +4,7 @@ import { createExtractor } from '../pose/features.js';
 import { mountNeon } from '../avatar/neon.js';
 import { createBeat, createYouTube } from '../music/player.js';
 import * as sfx from '../music/sfx.js';
+import * as voice from '../music/voice.js';
 import { makeConfig, buildTimeline } from '../dance/timeline.js';
 import { scoreKey, summarize, gradeWord, accuracy, visibleFor, starsFor, LATE } from '../dance/scoring.js';
 import { buildTargets, createTouchGame, summarizeTouch } from '../dance/targets.js';
@@ -51,12 +52,13 @@ export function playScreen({ app, session, go }, header) {
   const fx = el('canvas', { class: 'fx' });
   const match = el('div', { class: 'match', hidden: '' }, [el('b'), el('i', {}, el('u'))]);
   const demo = el('div', { class: 'demo' });
+  const say = el('div', { class: 'say', 'aria-hidden': 'true' }); // the spoken cheer, as words
   const me = el('figure', { class: 'mini' }, [dancerImg(state().character), el('figcaption', {}, session.match && (session.match.players.length > 1 || session.names[0]?.trim()) ? session.match.current.name : 'คุณ')]);
 
   if (!noCam) { stage.append(camera.element(), skel, fx, warn, happy, lek); camera.element().play().catch(() => {}); }
   if (noCam) hud.hidden = true;
-  if (touch) { stage.append(demo, me, count); layer = createTouchLayer(fx); }
-  else coach.append(me, pop, count, beatbar);
+  if (touch) { stage.append(demo, me, count, say); layer = createTouchLayer(fx); }
+  else coach.append(me, pop, count, beatbar, say);
   // the box takes the camera's own shape, so the picture fills it on phones and computers alike
   const fit = () => { if (!noCam) stage.style.setProperty('--ar', camera.aspect()); };
   fit();
@@ -88,6 +90,16 @@ export function playScreen({ app, session, go }, header) {
   const dancer = mountNeon(touch ? demo : coach, { pose: touch ? demoPose : coachPose, span: touch ? 3 : 5 });
   const peek = touch ? null : mountNeon(preview, { pose: () => (nextStep ? mirrorPose(nextStep.move.keys[0]) : NEUTRAL), span: 3 });
   const cheer = (good, bad) => { for (const m of [happy, lek, me]) { m.classList.toggle('jump', good); m.classList.toggle('sad', bad); } };
+
+  // ----- spoken cheers for dancing well -----
+  let fans = null;
+  function praise(good, great, comboNow) {
+    const line = fans?.next({ time: performance.now() / 1000, good, great, combo: comboNow });
+    if (!line) return;
+    say.replaceChildren(el('b', {}, line.th), el('small', {}, line.en));
+    say.classList.remove('show'); void say.offsetWidth; say.classList.add('show');
+    voice.cheer(line, (words) => { if (!dead) music?.duck?.(0.7 + words.length * 0.07); });
+  }
 
   // ----- music -----
   async function setup() {
@@ -164,7 +176,8 @@ export function playScreen({ app, session, go }, header) {
   // ----- game -----
   function begin() {
     if (!music || (!noCam && !camera.isOn())) return;
-    sfx.unlock();
+    sfx.unlock(); voice.unlock();
+    fans = voice.createCheer({ name: room ? session.nick : session.match?.current?.name });
     let title = '';
     if (song.type === 'youtube') {
       title = video.querySelector('iframe')?.title || '';
@@ -348,6 +361,7 @@ export function playScreen({ app, session, go }, header) {
     if (e.hit) music.duck?.();
     if (e.hit) sfx.play(e.type === 'clap' ? 'clap' : e.type.startsWith('step') || e.type === 'jump' ? 'swipe' : 'hit');
     cheer(e.hit, !e.hit);
+    praise(e.hit, false, s.combo);
     const milestone = e.hit ? MILESTONES[s.combo] : null;
     if (!milestone) return;
     pop.replaceChildren(el('b', {}, milestone));
@@ -375,6 +389,7 @@ export function playScreen({ app, session, go }, header) {
       milestone ? el('b', {}, milestone) : e.score >= 0.68 ? el('span', {}, ['✨', '💖', '⚡', '💎', '🔥', '⭐'][events.length % 6].repeat(3)) : '');
     pop.classList.remove('show'); void pop.offsetWidth; pop.classList.add('show');
     cheer(e.score >= 0.68, e.score < 0.3);
+    praise(e.score >= 0.68, e.score >= 0.85, s.combo);
     if (milestone) confetti(coach, 40);
   }
 

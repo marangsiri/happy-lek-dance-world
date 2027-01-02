@@ -1,6 +1,7 @@
 // The final announcement (same device or online room): drum roll, then winner, trophy and fanfare.
 import { el, button, confetti } from '../ui.js';
 import * as sfx from '../music/sfx.js';
+import * as voice from '../music/voice.js';
 
 const PRIZE = ['trophy', 'medal', 'gift', 'star-blue'];
 
@@ -19,6 +20,7 @@ export function showPodium(app, head, rank, actions) {
   const winners = rank.filter((p) => p.place === 1);
   const judged = winners[0]?.summary.valid && winners[0].summary.percent > 0;
   const title = !judged ? 'รอบนี้ยังไม่มีคะแนนพอจะตัดสิน' : winners.length > 1 ? `🤝 เสมอกัน! ${winners.map((p) => p.name).join(' กับ ')}` : `👑 ผู้ชนะคือ ${winners[0].name}!`;
+  const line = voice.winnerLine(rank);
   const board = el('main', { class: 'podiumscreen' }, [
     judged ? el('img', { src: 'assets/rewards/trophy.webp', alt: 'ถ้วยรางวัล', class: 'bigcup' }) : null,
     el('h2', { class: 'bigword' }, title),
@@ -29,15 +31,19 @@ export function showPodium(app, head, rank, actions) {
       el('em', {}, p.summary.valid ? `${p.summary.points.toLocaleString()} คะแนน · ${p.summary.percent}%` : 'กล้องเก็บข้อมูลไม่พอ'),
     ]))),
     el('div', { class: 'row' }, actions()),
+    voice.supported ? button('🔊 ฟังประกาศอีกครั้ง', () => voice.announce(line), 'ghost') : null,
   ]);
 
   const wait = el('main', { class: 'announce', role: 'status' }, [el('img', { src: 'assets/rewards/trophy.webp', alt: '' }), el('h2', { class: 'bigword' }, 'ผู้ชนะคือ…')]);
   app.append(head, wait);
   sfx.play('drumroll');
-  const timer = setTimeout(() => {
+  let left = false;
+  const timer = setTimeout(async () => {
     wait.replaceWith(board);
-    sfx.play(judged ? 'fanfare' : 'cheer');
     if (judged) confetti(app, 160);
+    // the name first, then the fanfare, so the music does not cover it
+    await voice.announce(line);
+    if (!left) sfx.play(judged ? 'fanfare' : 'cheer');
   }, 1900);
-  return () => clearTimeout(timer);
+  return () => { left = true; clearTimeout(timer); voice.stop(); };
 }
