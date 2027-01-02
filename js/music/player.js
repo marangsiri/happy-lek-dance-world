@@ -42,6 +42,7 @@ export function createBeat(bpm, name) {
   };
   const bass = [65.4, 65.4, 87.3, 98]; const lead = [523, 659, 784, 659, 587, 698, 880, 698];
   let t0 = 0, next = 0, timer = null, isPlaying = false;
+  let duckEnd = 0;
   let heard = 0, heardAt = 0; // last audio time seen, and when (page clock, seconds)
   // one eighth note of the Latin groove; two bars make the clave pattern
   const CHORDS = [[220, 262, 330], [294, 349, 440], [330, 415, 494], [330, 415, 494]]; // Am Dm E E
@@ -85,7 +86,8 @@ export function createBeat(bpm, name) {
   }
   const mark = () => { heard = ctx.currentTime; heardAt = performance.now() / 1000; };
   return {
-    duck() { const t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(0.2, t); out.gain.linearRampToValueAtTime(0.5, t + 0.35); },
+    // lower the song for a moment; a short dip never cuts a longer one short
+    duck(sec = 0.35) { const t = ctx.currentTime; duckEnd = Math.max(duckEnd, t + sec); out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(0.2, t); out.gain.setValueAtTime(0.2, duckEnd - 0.34); out.gain.linearRampToValueAtTime(0.5, duckEnd); },
     unlock() { ctx.resume().catch(() => {}); }, // call from a tap; the song starts later
     play() {
       ctx.resume().catch(() => {}); // never waited for: a blocked browser may not answer
@@ -160,13 +162,14 @@ export async function createYouTube(host, videoId, { onError, onState } = {}) {
     clockPerf = now;
     return { time: clockMedia, running };
   }
-  let loud = null, duckTimer = null;
+  let loud = null, duckTimer = null, duckEnd = 0;
   return {
     // lower the song for a moment so the hit sound is heard (iPhone and iPad ignore volume changes)
-    duck() {
+    duck(sec = 0.28) {
       if (!player.getVolume || !player.setVolume) return;
       loud ??= player.getVolume(); player.setVolume(Math.round(loud * 0.4));
-      clearTimeout(duckTimer); duckTimer = setTimeout(() => { player.setVolume?.(loud); loud = null; }, 280);
+      duckEnd = Math.max(duckEnd, performance.now() + sec * 1000);
+      clearTimeout(duckTimer); duckTimer = setTimeout(() => { player.setVolume?.(loud); loud = null; }, duckEnd - performance.now());
     },
     play() { player.playVideo(); },
     pause() { player.pauseVideo(); },
