@@ -1,6 +1,6 @@
 // Local save data. It lives on this device, so it is for fun only: not cheat-proof.
 const KEY = 'hlDance.v1';
-const fresh = () => ({ version: 1, character: 'star', dc: 0, xp: 0, best: {}, claimed: [], songs: [], settings: { delay: 0.1, skeleton: true, coach: 'neon', reduceMotion: false } });
+const fresh = () => ({ version: 1, character: 'star', dc: 0, xp: 0, best: {}, claimed: [], songs: [], settings: { delay: 0.1, skeleton: true, coach: 'neon', reduceMotion: false, voice: true } });
 
 let data = fresh();
 try {
